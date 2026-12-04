@@ -1,0 +1,583 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.*
+import com.example.ui.components.HisaabBottomNavBar
+import com.example.ui.screens.*
+import com.example.ui.theme.HisaabColors
+import com.example.ui.theme.HisaabTheme
+import com.example.viewmodel.BuddyAiViewModel
+import com.example.viewmodel.HisaabViewModel
+
+sealed interface HisaabDestination {
+    data object WelcomeOnboarding : HisaabDestination
+    data object OtpLogin : HisaabDestination
+    data object MainTabs : HisaabDestination
+    data object CreateGroup : HisaabDestination
+    data class AddMembers(val groupId: String) : HisaabDestination
+    data class GroupDetail(val groupId: String, val initialTab: Int = 0) : HisaabDestination
+    data class AddOrEditExpense(
+        val groupId: String,
+        val existingExpenseId: String? = null,
+        val smartDraft: SmartDraftExpense? = null
+    ) : HisaabDestination
+    data class ExpenseDetail(val groupId: String, val expenseId: String) : HisaabDestination
+    data class SettleUp(
+        val groupId: String,
+        val fromMemberId: String? = null,
+        val toMemberId: String? = null,
+        val amount: Long? = null
+    ) : HisaabDestination
+    data class PaymentReceipt(val groupId: String) : HisaabDestination
+    data class GroupSettings(val groupId: String) : HisaabDestination
+    data object Notifications : HisaabDestination
+    data object BuddyChat : HisaabDestination
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
+        enableEdgeToEdge()
+
+        val repository = HisaabRepository(applicationContext)
+
+        setContent {
+            val hisaabViewModel: HisaabViewModel = viewModel {
+                HisaabViewModel(repository)
+            }
+            val buddyAiViewModel: BuddyAiViewModel = viewModel()
+
+            val themeMode by hisaabViewModel.themeMode.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val useDarkTheme = when (themeMode) {
+                "Dark" -> true
+                "Light" -> false
+                else -> systemDark
+            }
+
+            HisaabTheme(darkTheme = useDarkTheme) {
+                HisaabAppRoot(
+                    hisaabViewModel = hisaabViewModel,
+                    buddyAiViewModel = buddyAiViewModel
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun HisaabAppRoot(
+    hisaabViewModel: HisaabViewModel,
+    buddyAiViewModel: BuddyAiViewModel
+) {
+    val hasCompletedOnboarding by hisaabViewModel.hasCompletedOnboarding.collectAsStateWithLifecycle()
+    val isLoggedIn by hisaabViewModel.isLoggedIn.collectAsStateWithLifecycle()
+
+    val profile by hisaabViewModel.profile.collectAsStateWithLifecycle()
+    val groups by hisaabViewModel.groups.collectAsStateWithLifecycle()
+    val expenses by hisaabViewModel.expenses.collectAsStateWithLifecycle()
+    val settlements by hisaabViewModel.settlements.collectAsStateWithLifecycle()
+    val activities by hisaabViewModel.activities.collectAsStateWithLifecycle()
+    val notifications by hisaabViewModel.notifications.collectAsStateWithLifecycle()
+    val pendingUndoExpense by hisaabViewModel.pendingUndoExpense.collectAsStateWithLifecycle()
+    val undoSecondsRemaining by hisaabViewModel.undoSecondsRemaining.collectAsStateWithLifecycle()
+    val lastSettlementReceipt by hisaabViewModel.lastSettlementReceipt.collectAsStateWithLifecycle()
+    val toastMessage by hisaabViewModel.toastMessage.collectAsStateWithLifecycle()
+    val themeMode by hisaabViewModel.themeMode.collectAsStateWithLifecycle()
+
+    val buddyMessages by buddyAiViewModel.messages.collectAsStateWithLifecycle()
+    val buddyIsGenerating by buddyAiViewModel.isGenerating.collectAsStateWithLifecycle()
+    val buddyDeepThinking by buddyAiViewModel.deepThinkingEnabled.collectAsStateWithLifecycle()
+    val buddyDailyCount by buddyAiViewModel.dailyQueryCount.collectAsStateWithLifecycle()
+
+    var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Groups, 1 = Activity, 2 = Profile
+
+    val navStack = remember {
+        mutableStateListOf<HisaabDestination>(
+            if (isLoggedIn) HisaabDestination.MainTabs
+            else if (hasCompletedOnboarding) HisaabDestination.OtpLogin
+            else HisaabDestination.WelcomeOnboarding
+        )
+    }
+
+    // Automatically jump to MainTabs when Google Sign-In completes
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn && (navStack.lastOrNull() == HisaabDestination.WelcomeOnboarding || navStack.lastOrNull() == HisaabDestination.OtpLogin)) {
+            navStack.clear()
+            navStack.add(HisaabDestination.MainTabs)
+        }
+    }
+
+    fun navigateTo(dest: HisaabDestination) {
+        navStack.add(dest)
+    }
+
+    fun popBack() {
+        if (navStack.size > 1) {
+            navStack.removeAt(navStack.lastIndex)
+        } else if (selectedBottomTab != 0 && navStack.lastOrNull() == HisaabDestination.MainTabs) {
+            selectedBottomTab = 0
+        }
+    }
+
+    val currentDest = navStack.lastOrNull() ?: HisaabDestination.MainTabs
+
+    // Intercept system back button for secondary destinations or non-home tabs
+    BackHandler(enabled = navStack.size > 1 || (currentDest == HisaabDestination.MainTabs && selectedBottomTab != 0)) {
+        popBack()
+    }
+
+    val visibleGroups = remember(groups) { groups.filter { !it.archived } }
+    val (overallNet, totalMilna, totalDena) = remember(groups, expenses, settlements) {
+        hisaabViewModel.computeOverallHisaab()
+    }
+    val unreadNotifCount = remember(notifications) { notifications.count { it.isUnread } }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        when (val dest = currentDest) {
+            is HisaabDestination.WelcomeOnboarding -> {
+                WelcomeOnboardingScreen(
+                    onFinishOnboarding = {
+                        hisaabViewModel.completeOnboarding()
+                        navStack.clear()
+                        navStack.add(HisaabDestination.OtpLogin)
+                    }
+                )
+            }
+
+            is HisaabDestination.OtpLogin -> {
+                OtpLoginScreen(
+                    onLoginSuccess = { phone, name ->
+                        hisaabViewModel.loginWithOtpDemo(phone, name)
+                        navStack.clear()
+                        navStack.add(HisaabDestination.MainTabs)
+                    },
+                    onShowMessage = { hisaabViewModel.showToast(it) }
+                )
+            }
+
+            is HisaabDestination.MainTabs -> {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets.systemBars,
+                    bottomBar = {
+                        HisaabBottomNavBar(
+                            selectedTab = selectedBottomTab,
+                            onSelectTab = { selectedBottomTab = it }
+                        )
+                    }
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    ) {
+                        when (selectedBottomTab) {
+                            0 -> {
+                                HomeGroupsScreen(
+                                    groups = visibleGroups,
+                                    overallNet = overallNet,
+                                    totalMilna = totalMilna,
+                                    totalDena = totalDena,
+                                    unreadNotificationsCount = unreadNotifCount,
+                                    computeMyNetInGroup = { hisaabViewModel.computeMyNetInGroup(it) },
+                                    computeGroupTotalSpent = { hisaabViewModel.computeGroupTotalSpent(it) },
+                                    onOpenGroup = { groupId ->
+                                        navigateTo(HisaabDestination.GroupDetail(groupId))
+                                    },
+                                    onOpenCreateGroup = {
+                                        navigateTo(HisaabDestination.CreateGroup)
+                                    },
+                                    onOpenBuddyChat = {
+                                        navigateTo(HisaabDestination.BuddyChat)
+                                    },
+                                    onOpenNotifications = {
+                                        navigateTo(HisaabDestination.Notifications)
+                                    },
+                                    onRestoreSampleGroups = {
+                                        hisaabViewModel.resetDemoData()
+                                    }
+                                )
+                            }
+                            1 -> {
+                                ActivityFeedScreen(
+                                    activities = activities,
+                                    groups = visibleGroups,
+                                    onOpenGroup = { groupId ->
+                                        navigateTo(HisaabDestination.GroupDetail(groupId))
+                                    },
+                                    onOpenExpenseDetail = { groupId, expenseId ->
+                                        if (expenses.any { it.id == expenseId }) {
+                                            navigateTo(HisaabDestination.ExpenseDetail(groupId, expenseId))
+                                        } else {
+                                            navigateTo(HisaabDestination.GroupDetail(groupId))
+                                        }
+                                    },
+                                    onOpenSettlementReceipt = { settlementId ->
+                                        hisaabViewModel.selectSettlementReceipt(settlementId)
+                                        val grpId = settlements.find { it.id == settlementId }?.groupId ?: "grp_flat_4b"
+                                        navigateTo(HisaabDestination.PaymentReceipt(grpId))
+                                    }
+                                )
+                            }
+                            else -> {
+                                ProfileAndSettingsScreen(
+                                    profile = profile,
+                                    themeMode = themeMode,
+                                    exportCsvText = hisaabViewModel.buildExportCsvText(),
+                                    onSetThemeMode = { hisaabViewModel.setThemeMode(it) },
+                                    onUpdateProfile = { name, phone, upi, lang, push, wa ->
+                                        hisaabViewModel.updateProfile(name, phone, upi, lang, push, wa)
+                                    },
+                                    onResetDemoData = {
+                                        hisaabViewModel.resetDemoData()
+                                        selectedBottomTab = 0
+                                    },
+                                    onClearAllGroups = {
+                                        hisaabViewModel.clearAllGroupsForEmptyState()
+                                        selectedBottomTab = 0
+                                    },
+                                    onLogout = {
+                                        hisaabViewModel.logoutSession()
+                                        navStack.clear()
+                                        navStack.add(HisaabDestination.OtpLogin)
+                                    },
+                                    onShowMessage = { hisaabViewModel.showToast(it) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            is HisaabDestination.CreateGroup -> {
+                CreateGroupScreen(
+                    onBack = { popBack() },
+                    onCreateGroup = { name, type, icon ->
+                        hisaabViewModel.createGroup(name, type, icon)
+                    },
+                    onGroupCreated = { newGroupId ->
+                        navStack.removeAt(navStack.lastIndex)
+                        navigateTo(HisaabDestination.AddMembers(newGroupId))
+                    }
+                )
+            }
+
+            is HisaabDestination.AddMembers -> {
+                val group = groups.find { it.id == dest.groupId } ?: groups.firstOrNull()
+                if (group != null) {
+                    AddMembersScreen(
+                        group = group,
+                        onBack = { popBack() },
+                        onAddMember = { name, phone, isPlaceholder ->
+                            hisaabViewModel.addMemberToGroup(group.id, name, phone, isPlaceholder)
+                        },
+                        onRemoveMember = { memberId ->
+                            hisaabViewModel.removeMemberFromGroup(group.id, memberId)
+                        },
+                        onDone = {
+                            navStack.removeAt(navStack.lastIndex)
+                            if (navStack.lastOrNull() !is HisaabDestination.GroupDetail) {
+                                navigateTo(HisaabDestination.GroupDetail(group.id))
+                            }
+                        },
+                        onShowMessage = { hisaabViewModel.showToast(it) }
+                    )
+                }
+            }
+
+            is HisaabDestination.GroupDetail -> {
+                val group = groups.find { it.id == dest.groupId } ?: groups.firstOrNull()
+                if (group != null) {
+                    val groupExpenses = expenses.filter { it.groupId == group.id }
+                    val myNet = hisaabViewModel.computeMyNetInGroup(group.id)
+                    val totalSpend = hisaabViewModel.computeGroupTotalSpent(group.id)
+                    val memberNets = hisaabViewModel.computeGroupMemberBalances(group.id)
+                    val suggested = hisaabViewModel.computeSuggestedSettlements(group.id)
+
+                    GroupDetailScreen(
+                        group = group,
+                        expenses = groupExpenses,
+                        myNetBalance = myNet,
+                        totalGroupSpend = totalSpend,
+                        memberNetBalances = memberNets,
+                        suggestedSettlements = suggested,
+                        pendingUndoExpense = pendingUndoExpense,
+                        undoSecondsRemaining = undoSecondsRemaining,
+                        initialTab = dest.initialTab,
+                        onBack = { popBack() },
+                        onOpenBuddyChat = { navigateTo(HisaabDestination.BuddyChat) },
+                        onOpenGroupSettings = { navigateTo(HisaabDestination.GroupSettings(group.id)) },
+                        onOpenAddMembers = { navigateTo(HisaabDestination.AddMembers(group.id)) },
+                        onOpenAddExpense = { navigateTo(HisaabDestination.AddOrEditExpense(group.id)) },
+                        onOpenExpenseDetail = { expenseId ->
+                            navigateTo(HisaabDestination.ExpenseDetail(group.id, expenseId))
+                        },
+                        onOpenSettleUp = { fromId, toId, amt ->
+                            navigateTo(HisaabDestination.SettleUp(group.id, fromId, toId, amt))
+                        },
+                        onToggleSimplifyDebts = { simplify ->
+                            hisaabViewModel.toggleGroupSimplifyDebts(group.id, simplify)
+                        },
+                        onSendReminder = { memberName, amount ->
+                            hisaabViewModel.sendPaymentReminder(group.id, memberName, amount)
+                        },
+                        onUndoDelete = {
+                            hisaabViewModel.undoDeleteExpense()
+                        }
+                    )
+                } else {
+                    LaunchedEffect(Unit) { popBack() }
+                }
+            }
+
+            is HisaabDestination.AddOrEditExpense -> {
+                val group = groups.find { it.id == dest.groupId } ?: groups.firstOrNull()
+                val existing = dest.existingExpenseId?.let { id -> expenses.find { it.id == id } }
+                if (group != null) {
+                    AddOrEditExpenseScreen(
+                        group = group,
+                        existingExpense = existing,
+                        smartDraft = dest.smartDraft,
+                        onBack = { popBack() },
+                        onSaveExpense = { existingId, groupId, title, amount, category, paidById, splitType, dateLabel, splits ->
+                            hisaabViewModel.saveExpense(
+                                existingExpenseId = existingId,
+                                groupId = groupId,
+                                title = title,
+                                amount = amount,
+                                category = category,
+                                paidById = paidById,
+                                splitType = splitType,
+                                dateLabel = dateLabel,
+                                splits = splits
+                            )
+                            popBack()
+                        },
+                        onShowMessage = { hisaabViewModel.showToast(it) }
+                    )
+                }
+            }
+
+            is HisaabDestination.ExpenseDetail -> {
+                val expense = expenses.find { it.id == dest.expenseId }
+                val group = groups.find { it.id == dest.groupId }
+                if (expense != null) {
+                    ExpenseDetailScreen(
+                        expense = expense,
+                        groupName = group?.name ?: "Group",
+                        onBack = { popBack() },
+                        onEditExpense = {
+                            navigateTo(
+                                HisaabDestination.AddOrEditExpense(
+                                    groupId = expense.groupId,
+                                    existingExpenseId = expense.id
+                                )
+                            )
+                        },
+                        onDeleteExpense = {
+                            hisaabViewModel.deleteExpenseWithUndo(expense.id)
+                            popBack()
+                        },
+                        onAddComment = { commentText ->
+                            hisaabViewModel.addCommentToExpense(expense.id, commentText)
+                        }
+                    )
+                } else {
+                    LaunchedEffect(Unit) { popBack() }
+                }
+            }
+
+            is HisaabDestination.SettleUp -> {
+                if (visibleGroups.isNotEmpty()) {
+                    SettleUpScreen(
+                        groups = visibleGroups,
+                        initialGroupId = dest.groupId,
+                        initialFromMemberId = dest.fromMemberId,
+                        initialToMemberId = dest.toMemberId,
+                        initialAmount = dest.amount,
+                        onBack = { popBack() },
+                        onRecordSettlement = { gId, fromId, toId, amt, method, note ->
+                            hisaabViewModel.recordSettlement(gId, fromId, toId, amt, method, note)
+                        },
+                        onSettlementRecorded = { recorded ->
+                            navStack.removeAt(navStack.lastIndex)
+                            navigateTo(HisaabDestination.PaymentReceipt(recorded.groupId))
+                        },
+                        onShowMessage = { hisaabViewModel.showToast(it) }
+                    )
+                }
+            }
+
+            is HisaabDestination.PaymentReceipt -> {
+                val receipt = lastSettlementReceipt ?: settlements.firstOrNull()
+                if (receipt != null) {
+                    PaymentReceiptScreen(
+                        settlement = receipt,
+                        onBackToGroup = {
+                            popBack()
+                        }
+                    )
+                } else {
+                    LaunchedEffect(Unit) { popBack() }
+                }
+            }
+
+            is HisaabDestination.GroupSettings -> {
+                val group = groups.find { it.id == dest.groupId }
+                if (group != null) {
+                    val myNet = hisaabViewModel.computeMyNetInGroup(group.id)
+                    GroupSettingsScreen(
+                        group = group,
+                        myNetBalance = myNet,
+                        exportCsvText = hisaabViewModel.buildExportCsvText(group.id),
+                        onBack = { popBack() },
+                        onSaveGroupSettings = { newName, newIcon, simplify ->
+                            hisaabViewModel.updateGroupDetails(group.id, newName, newIcon, simplify)
+                            popBack()
+                        },
+                        onOpenAddMembers = {
+                            navigateTo(HisaabDestination.AddMembers(group.id))
+                        },
+                        onRemoveMember = { memberId ->
+                            hisaabViewModel.removeMemberFromGroup(group.id, memberId)
+                        },
+                        onSettleAllAndArchive = {
+                            hisaabViewModel.settleAllAndArchiveGroup(group.id)
+                            navStack.clear()
+                            navStack.add(HisaabDestination.MainTabs)
+                        },
+                        onLeaveGroup = {
+                            val left = hisaabViewModel.leaveGroup(group.id)
+                            if (left) {
+                                navStack.clear()
+                                navStack.add(HisaabDestination.MainTabs)
+                            }
+                        }
+                    )
+                } else {
+                    LaunchedEffect(Unit) { popBack() }
+                }
+            }
+
+            is HisaabDestination.Notifications -> {
+                NotificationsScreen(
+                    notifications = notifications,
+                    onBack = { popBack() },
+                    onMarkAllRead = { hisaabViewModel.markAllNotificationsRead() },
+                    onOpenGroup = { groupId ->
+                        if (groups.any { it.id == groupId }) {
+                            navigateTo(HisaabDestination.GroupDetail(groupId))
+                        }
+                    }
+                )
+            }
+
+            is HisaabDestination.BuddyChat -> {
+                BuddyAiChatScreen(
+                    messages = buddyMessages,
+                    isGenerating = buddyIsGenerating,
+                    deepThinkingEnabled = buddyDeepThinking,
+                    dailyQueryCount = buddyDailyCount,
+                    onBack = { popBack() },
+                    onToggleDeepThinking = { buddyAiViewModel.toggleDeepThinking() },
+                    onSendPrompt = { promptText ->
+                        buddyAiViewModel.sendUserPrompt(
+                            promptText = promptText,
+                            hisaabContext = hisaabViewModel.buildLiveContextForBuddy(),
+                            groups = visibleGroups
+                        )
+                    },
+                    onOpenSmartDraftInAddExpense = { draft ->
+                        navigateTo(
+                            HisaabDestination.AddOrEditExpense(
+                                groupId = draft.groupId,
+                                smartDraft = draft
+                            )
+                        )
+                    },
+                    onQuickSaveSmartDraft = { draft ->
+                        val group = groups.find { it.id == draft.groupId } ?: visibleGroups.firstOrNull()
+                        if (group != null) {
+                            val cnt = group.members.size.coerceAtLeast(1)
+                            val base = draft.amount / cnt
+                            val rem = draft.amount % cnt
+                            val splits = group.members.mapIndexed { i, m ->
+                                ExpenseSplit(
+                                    memberId = m.id,
+                                    memberName = m.name,
+                                    amount = base + if (i == 0) rem else 0L,
+                                    percentage = 100.0 / cnt,
+                                    shares = 1
+                                )
+                            }
+                            hisaabViewModel.saveExpense(
+                                existingExpenseId = null,
+                                groupId = group.id,
+                                title = draft.title,
+                                amount = draft.amount,
+                                category = draft.category,
+                                paidById = "m_aarav",
+                                splitType = "Equally",
+                                dateLabel = "14 Mar 2026",
+                                splits = splits
+                            )
+                            navigateTo(HisaabDestination.GroupDetail(group.id))
+                        }
+                    },
+                    onOpenSettleUpFromBuddy = { groupId, amount ->
+                        navigateTo(
+                            HisaabDestination.SettleUp(
+                                groupId = groupId,
+                                fromMemberId = "m_aarav",
+                                toMemberId = "m_priya",
+                                amount = amount
+                            )
+                        )
+                    }
+                )
+            }
+        }
+
+        // Top Floating Feedback Toast Banner
+        if (toastMessage != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 56.dp, start = 20.dp, end = 20.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.inverseSurface)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = toastMessage ?: "",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.inverseOnSurface
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,375 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hisaab — Home (Groups List)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#9B2F00',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C2410C',
+        'light-on-primary-container': '#FFECE7',
+        'light-secondary': '#006A61',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#86F2E4',
+        'light-on-secondary-container': '#006F66',
+        'light-tertiary': '#0051AF',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#0069DE',
+        'light-on-tertiary-container': '#ECF0FF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FDF9F3',
+        'light-on-background': '#1C1C18',
+        'light-surface': '#FDF9F3',
+        'light-surface-dim': '#DDDAD4',
+        'light-surface-bright': '#FDF9F3',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F7F3ED',
+        'light-surface-container': '#F1EDE7',
+        'light-surface-container-high': '#EBE8E2',
+        'light-surface-container-highest': '#E6E2DC',
+        'light-on-surface': '#1C1C18',
+        'light-surface-variant': '#FFDBD0',
+        'light-on-surface-variant': '#59413A',
+        'light-outline': '#65635E',
+        'light-outline-variant': '#E6E2DC',
+        'light-inverse-surface': '#31302D',
+        'light-inverse-on-surface': '#F4F0EA',
+        'light-inverse-primary': '#FFB59D',
+        'dark-primary': '#FFB59D',
+        'dark-on-primary': '#5D1800',
+        'dark-primary-container': '#C2410C',
+        'dark-on-primary-container': '#FFECE7',
+        'dark-secondary': '#6BD8CB',
+        'dark-on-secondary': '#003732',
+        'dark-secondary-container': '#29A195',
+        'dark-on-secondary-container': '#001D1A',
+        'dark-tertiary': '#ADC6FF',
+        'dark-on-tertiary': '#002E69',
+        'dark-tertiary-container': '#0069DE',
+        'dark-on-tertiary-container': '#ECF0FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#141310',
+        'dark-on-background': '#E6E2DC',
+        'dark-surface': '#141310',
+        'dark-surface-dim': '#141310',
+        'dark-surface-bright': '#3A3935',
+        'dark-surface-container-lowest': '#0F0E0B',
+        'dark-surface-container-low': '#1C1C18',
+        'dark-surface-container': '#20201C',
+        'dark-surface-container-high': '#2B2A26',
+        'dark-surface-container-highest': '#363531',
+        'dark-on-surface': '#E6E2DC',
+        'dark-surface-variant': '#59413A',
+        'dark-on-surface-variant': '#E1BFB5',
+        'dark-outline': '#A88A81',
+        'dark-outline-variant': '#59413A',
+        'dark-inverse-surface': '#E6E2DC',
+        'dark-inverse-on-surface': '#31302D',
+        'dark-inverse-primary': '#AC3400',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Sora"', 'sans-serif'],
+        'headline': ['"Sora"', 'sans-serif'],
+        'title': ['"Sora"', 'sans-serif'],
+        'body': ['"Nunito Sans"', 'sans-serif'],
+        'label': ['"Nunito Sans"', 'sans-serif'],
+        'mono': ['"Fira Code"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'mono-md': ['15px', { lineHeight: '20px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&amp;family=Nunito+Sans:wght@400;600;700&amp;family=Sora:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-surface flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top App Header -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">account_balance_wallet</span>
+        </div>
+        <div class="flex flex-col">
+          <h1 class="font-headline text-headline-md text-light-on-surface leading-none" data-design-text-token="headline-md">Hisaab</h1>
+          <span class="font-label text-label-sm text-light-outline" data-design-text-token="label-sm">Bina jhagde ke</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-gutter-xs">
+        <a href="../buddy-chat/BuddyChat.html" aria-label="Ask Buddy AI" class="inline-flex items-center gap-gutter-xs px-gutter-md h-10 rounded-full bg-light-secondary text-light-on-secondary hover:opacity-90 transition-opacity duration-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">smart_toy</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Buddy</span>
+        </a>
+        <a href="../notifications/Notifications.html" aria-label="Notifications" class="inline-flex items-center justify-center w-10 h-10 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-lg">
+      <!-- Unified Net-Balance Hero Card -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="outlined" class="w-full bg-light-surface-container-low border border-light-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md">
+        <header class="flex items-center justify-between gap-gutter-sm">
+          <h2 class="font-label text-label-sm text-light-outline uppercase tracking-wide" data-design-text-token="label-sm">Overall Hisaab</h2>
+          <span class="font-mono text-mono-md text-success tabular-nums" data-design-text-token="mono-md">+₹1,630</span>
+        </header>
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-md flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-outline" data-design-text-token="label-sm">Aapko milna hai</span>
+            <span class="font-mono text-mono-md text-success tabular-nums" data-design-text-token="mono-md">+₹2,450</span>
+          </div>
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-md flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-outline" data-design-text-token="label-sm">Aapko dena hai</span>
+            <span class="font-mono text-mono-md text-light-error tabular-nums" data-design-text-token="mono-md">−₹820</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Search & Quick Filter Chips -->
+      <section class="flex flex-col gap-gutter-md" aria-label="Filter groups">
+        <form data-component-id="searchbar-standard" data-component-type="searchbar" data-component-variant="standard" role="search" onsubmit="return false;" class="relative flex items-center w-full bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-md py-gutter-sm focus-within:border-light-primary transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[18px] text-light-outline mr-gutter-sm shrink-0" aria-hidden="true">search</span>
+          <input id="group-search" type="search" aria-label="Search groups" placeholder="Search groups or friends..." class="w-full bg-transparent border-0 p-0 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:ring-0 focus:outline-none">
+        </form>
+
+        <div class="flex items-center gap-gutter-sm overflow-x-auto" role="group" aria-label="Group status filter">
+          <button data-component-id="chip-filter-selected" data-component-type="chip" data-component-variant="filter" data-filter="all" aria-pressed="true" type="button" class="filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm min-h-[40px] rounded-full bg-light-inverse-surface text-light-inverse-on-surface border border-light-inverse-surface font-label transition-colors duration-state-change ease-state-change shrink-0">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">All (4)</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" data-filter="unsettled" aria-pressed="false" type="button" class="filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm min-h-[40px] rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label transition-colors duration-state-change ease-state-change shrink-0">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Unsettled (3)</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" data-filter="settled" aria-pressed="false" type="button" class="filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm min-h-[40px] rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label transition-colors duration-state-change ease-state-change shrink-0">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Settled (1)</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Groups List -->
+      <section class="flex flex-col gap-gutter-sm" aria-label="Your groups">
+        <div class="flex items-center justify-between">
+          <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Your groups</h2>
+          <span id="groups-count" class="font-label text-label-sm text-light-outline" data-design-text-token="label-sm">4 active</span>
+        </div>
+
+        <div id="groups-list" class="flex flex-col gap-gutter-sm">
+          <!-- Group 1: Goa Trip 2026 -->
+          <a href="../group-detail/GroupDetail.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" data-status="unsettled" data-name="goa trip 2026" class="group-card w-full bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-md flex items-center justify-between gap-gutter-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-10 h-10 rounded bg-light-surface-variant text-light-on-surface-variant flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">flight_takeoff</span>
+              </div>
+              <div class="min-w-0">
+                <h3 class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Goa Trip 2026</h3>
+                <p class="font-body text-body-md text-light-outline truncate" data-design-text-token="body-md">6 members · Today</p>
+              </div>
+            </div>
+            <div class="flex flex-col items-end shrink-0">
+              <span class="font-label text-label-sm text-success" data-design-text-token="label-sm">Milna hai</span>
+              <span class="font-mono text-mono-md text-success tabular-nums" data-design-text-token="mono-md">+₹1,850</span>
+            </div>
+          </a>
+
+          <!-- Group 2: Koramangala Flat 4B -->
+          <a href="../group-detail/GroupDetail.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" data-status="unsettled" data-name="koramangala flat 4b" class="group-card w-full bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-md flex items-center justify-between gap-gutter-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-10 h-10 rounded bg-light-error-container text-light-on-error-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+              </div>
+              <div class="min-w-0">
+                <h3 class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Koramangala Flat 4B</h3>
+                <p class="font-body text-body-md text-light-outline truncate" data-design-text-token="body-md">4 members · Yesterday</p>
+              </div>
+            </div>
+            <div class="flex flex-col items-end shrink-0">
+              <span class="font-label text-label-sm text-light-error" data-design-text-token="label-sm">Dena hai</span>
+              <span class="font-mono text-mono-md text-light-error tabular-nums" data-design-text-token="mono-md">−₹820</span>
+            </div>
+          </a>
+
+          <!-- Group 3: Office Chai & Snacks -->
+          <a href="../group-detail/GroupDetail.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" data-status="unsettled" data-name="office chai snacks" class="group-card w-full bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-md flex items-center justify-between gap-gutter-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-10 h-10 rounded bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">local_cafe</span>
+              </div>
+              <div class="min-w-0">
+                <h3 class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Office Chai &amp; Snacks</h3>
+                <p class="font-body text-body-md text-light-outline truncate" data-design-text-token="body-md">8 members · 3 days ago</p>
+              </div>
+            </div>
+            <div class="flex flex-col items-end shrink-0">
+              <span class="font-label text-label-sm text-success" data-design-text-token="label-sm">Milna hai</span>
+              <span class="font-mono text-mono-md text-success tabular-nums" data-design-text-token="mono-md">+₹600</span>
+            </div>
+          </a>
+
+          <!-- Group 4: Lonavala Weekend -->
+          <a href="../group-detail/GroupDetail.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" data-status="settled" data-name="lonavala weekend" class="group-card w-full bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-md flex items-center justify-between gap-gutter-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-10 h-10 rounded bg-light-surface-container text-light-outline flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">check_circle</span>
+              </div>
+              <div class="min-w-0">
+                <h3 class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Lonavala Weekend</h3>
+                <p class="font-body text-body-md text-light-outline truncate" data-design-text-token="body-md">5 members · Nov 18</p>
+              </div>
+            </div>
+            <div class="flex flex-col items-end shrink-0">
+              <span class="font-label text-label-sm text-light-outline" data-design-text-token="label-sm">Settled</span>
+              <span class="font-mono text-mono-md text-light-outline tabular-nums" data-design-text-token="mono-md">₹0</span>
+            </div>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Action Button (+ New Group) -->
+    <div class="fixed bottom-20 right-4 z-30 max-w-[390px]">
+      <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" aria-label="Create new group" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-light-primary text-light-on-primary font-label hover:bg-light-primary-container active:scale-[0.98] transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">New Group</span>
+      </button>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-20 bg-light-surface-container-lowest border-t border-light-outline-variant px-page-margin py-gutter-sm">
+      <ul class="grid grid-cols-3 gap-gutter-sm">
+        <li>
+          <a href="#groups" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-primary">
+            <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">groups</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Groups</span>
+          </a>
+        </li>
+        <li>
+          <a href="#activity" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-outline hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">receipt_long</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Activity</span>
+          </a>
+        </li>
+        <li>
+          <a href="#profile" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-outline hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">person</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Profile</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      var chips = document.querySelectorAll('.filter-chip');
+      var cards = document.querySelectorAll('.group-card');
+      var searchInput = document.getElementById('group-search');
+      var countEl = document.getElementById('groups-count');
+      var activeFilter = 'all';
+
+      function applyFilters() {
+        var query = (searchInput.value || '').trim().toLowerCase();
+        var visible = 0;
+        cards.forEach(function (card) {
+          var status = card.getAttribute('data-status');
+          var name = card.getAttribute('data-name') || '';
+          var matchesStatus = activeFilter === 'all' || status === activeFilter;
+          var matchesSearch = !query || name.indexOf(query) !== -1;
+          if (matchesStatus && matchesSearch) {
+            card.classList.remove('hidden');
+            visible++;
+          } else {
+            card.classList.add('hidden');
+          }
+        });
+        countEl.textContent = visible + (visible === 1 ? ' group' : ' groups');
+      }
+
+      chips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          activeFilter = chip.getAttribute('data-filter');
+          chips.forEach(function (c) {
+            var isSelected = c === chip;
+            c.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+            if (isSelected) {
+              c.className = 'filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-inverse-surface text-light-inverse-on-surface border border-light-inverse-surface font-label transition-colors duration-state-change ease-state-change shrink-0';
+            } else {
+              c.className = 'filter-chip inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label transition-colors duration-state-change ease-state-change shrink-0';
+            }
+          });
+          applyFilters();
+        });
+      });
+
+      searchInput.addEventListener('input', applyFilters);
+    })();
+  </script>
+
+
+</body></html>

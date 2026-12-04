@@ -1,0 +1,6 @@
+{
+  "name": "Hisaab",
+  "description": "India-first group expense splitting app in English and Hinglish with UPI settle-up and Buddy AI Assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

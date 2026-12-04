@@ -1,0 +1,273 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hisaab — Welcome</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#9B2F00',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C2410C',
+        'light-on-primary-container': '#FFECE7',
+        'light-secondary': '#006A61',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#86F2E4',
+        'light-on-secondary-container': '#006F66',
+        'light-tertiary': '#0051AF',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#0069DE',
+        'light-on-tertiary-container': '#ECF0FF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FDF9F3',
+        'light-on-background': '#1C1C18',
+        'light-surface': '#FDF9F3',
+        'light-surface-dim': '#DDDAD4',
+        'light-surface-bright': '#FDF9F3',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F7F3ED',
+        'light-surface-container': '#F1EDE7',
+        'light-surface-container-high': '#EBE8E2',
+        'light-surface-container-highest': '#E6E2DC',
+        'light-on-surface': '#1C1C18',
+        'light-surface-variant': '#FFDBD0',
+        'light-on-surface-variant': '#59413A',
+        'light-outline': '#65635E',
+        'light-outline-variant': '#E6E2DC',
+        'light-inverse-surface': '#31302D',
+        'light-inverse-on-surface': '#F4F0EA',
+        'light-inverse-primary': '#FFB59D',
+        'dark-primary': '#FFB59D',
+        'dark-on-primary': '#5D1800',
+        'dark-primary-container': '#C2410C',
+        'dark-on-primary-container': '#FFECE7',
+        'dark-secondary': '#6BD8CB',
+        'dark-on-secondary': '#003732',
+        'dark-secondary-container': '#29A195',
+        'dark-on-secondary-container': '#001D1A',
+        'dark-tertiary': '#ADC6FF',
+        'dark-on-tertiary': '#002E69',
+        'dark-tertiary-container': '#0069DE',
+        'dark-on-tertiary-container': '#ECF0FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#141310',
+        'dark-on-background': '#E6E2DC',
+        'dark-surface': '#141310',
+        'dark-surface-dim': '#141310',
+        'dark-surface-bright': '#3A3935',
+        'dark-surface-container-lowest': '#0F0E0B',
+        'dark-surface-container-low': '#1C1C18',
+        'dark-surface-container': '#20201C',
+        'dark-surface-container-high': '#2B2A26',
+        'dark-surface-container-highest': '#363531',
+        'dark-on-surface': '#E6E2DC',
+        'dark-surface-variant': '#59413A',
+        'dark-on-surface-variant': '#E1BFB5',
+        'dark-outline': '#A88A81',
+        'dark-outline-variant': '#59413A',
+        'dark-inverse-surface': '#E6E2DC',
+        'dark-inverse-on-surface': '#31302D',
+        'dark-inverse-primary': '#AC3400',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Sora"', 'sans-serif'],
+        'headline': ['"Sora"', 'sans-serif'],
+        'title': ['"Sora"', 'sans-serif'],
+        'body': ['"Nunito Sans"', 'sans-serif'],
+        'label': ['"Nunito Sans"', 'sans-serif'],
+        'mono': ['"Fira Code"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'mono-md': ['15px', { lineHeight: '20px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&amp;family=Nunito+Sans:wght@400;600;700&amp;family=Sora:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-surface px-page-margin py-gutter-xl flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top Brand + Skip -->
+    <header class="flex items-center justify-between">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="w-9 h-9 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">account_balance_wallet</span>
+        </div>
+        <span class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Hisaab</span>
+      </div>
+      <a href="../login/Login.html" class="px-gutter-md py-gutter-xs rounded text-light-outline hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change" data-design-text-token="label-lg">Skip</a>
+    </header>
+
+    <!-- Slide Content -->
+    <main class="flex-1 flex flex-col justify-center gap-gutter-xl py-gutter-xl">
+      <!-- Illustration Card -->
+      <div id="slide-visual" class="w-full bg-light-surface-container-low border border-light-outline-variant rounded p-gutter-xl flex flex-col items-center justify-center gap-gutter-md min-h-[260px]">
+        <div id="slide-icon-wrap" class="w-16 h-16 rounded-full bg-light-surface-variant text-light-primary flex items-center justify-center">
+          <span id="slide-icon" class="material-symbols-outlined text-[32px]" aria-hidden="true">groups</span>
+        </div>
+        <div class="w-full max-w-[260px] bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-md flex items-center justify-between">
+          <div class="flex flex-col">
+            <span id="slide-preview-title" class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Goa Trip 2026</span>
+            <span id="slide-preview-sub" class="font-body text-body-md text-light-outline" data-design-text-token="body-md">6 dost · ₹10,140 total</span>
+          </div>
+          <span id="slide-preview-amt" class="font-mono text-mono-md text-success tabular-nums" data-design-text-token="mono-md">+₹1,850</span>
+        </div>
+      </div>
+
+      <!-- Copy -->
+      <div class="flex flex-col gap-gutter-sm text-center">
+        <span class="font-label text-label-sm text-light-primary uppercase tracking-wider" data-design-text-token="label-sm">Hisaab kitaab, bina jhagde ke</span>
+        <h1 id="slide-heading" class="font-display text-display-lg-mobile text-light-on-surface text-balance" data-design-text-token="display-lg-mobile">1. Group banao</h1>
+        <p id="slide-body" class="font-body text-body-lg text-light-outline text-pretty" data-design-text-token="body-lg">Trip, flat, ya office chai — sabke liye alag group banao aur doston ko link se jodo.</p>
+      </div>
+    </main>
+
+    <!-- Footer Controls: Dots + Next / Get Started -->
+    <footer class="flex flex-col gap-gutter-lg">
+      <div class="flex items-center justify-center gap-gutter-sm" role="tablist" aria-label="Onboarding slides">
+        <button type="button" data-slide="0" aria-label="Slide 1" class="slide-dot w-6 h-2 rounded-full bg-light-primary transition-all duration-state-change"></button>
+        <button type="button" data-slide="1" aria-label="Slide 2" class="slide-dot w-2 h-2 rounded-full bg-light-outline-variant transition-all duration-state-change"></button>
+        <button type="button" data-slide="2" aria-label="Slide 3" class="slide-dot w-2 h-2 rounded-full bg-light-outline-variant transition-all duration-state-change"></button>
+      </div>
+
+      <div class="grid grid-cols-1 gap-gutter-sm">
+        <button id="next-slide-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded bg-light-primary text-light-on-primary font-label hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+          <span id="next-slide-label" class="font-label text-label-lg" data-design-text-token="label-lg">Next</span>
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var slides = [
+        {
+          icon: 'groups',
+          previewTitle: 'Goa Trip 2026',
+          previewSub: '6 dost · ₹10,140 total',
+          previewAmt: '+₹1,850',
+          heading: '1. Group banao',
+          body: 'Trip, flat, ya office chai — sabke liye alag group banao aur doston ko link se jodo.'
+        },
+        {
+          icon: 'receipt_long',
+          previewTitle: 'Dinner at Zomato',
+          previewSub: 'Rahul paid ₹1,200 · Equally',
+          previewAmt: '−₹300',
+          heading: '2. Kharch add karo',
+          body: '20 second mein bill daalo — equal, exact, percentage ya shares mein split karo.'
+        },
+        {
+          icon: 'currency_rupee',
+          previewTitle: 'Kabir → You',
+          previewSub: 'Simplified · 1 tap UPI',
+          previewAmt: '₹1,580',
+          heading: '3. Settle up karo',
+          body: 'Minimum payments mein hisaab clear karo aur seedha UPI se settle karo.'
+        }
+      ];
+      var idx = 0;
+      var dots = document.querySelectorAll('.slide-dot');
+      var nextBtn = document.getElementById('next-slide-btn');
+      var nextLabel = document.getElementById('next-slide-label');
+
+      function render(i) {
+        idx = i;
+        var s = slides[i];
+        document.getElementById('slide-icon').textContent = s.icon;
+        document.getElementById('slide-preview-title').textContent = s.previewTitle;
+        document.getElementById('slide-preview-sub').textContent = s.previewSub;
+        document.getElementById('slide-preview-amt').textContent = s.previewAmt;
+        document.getElementById('slide-heading').textContent = s.heading;
+        document.getElementById('slide-body').textContent = s.body;
+        nextLabel.textContent = i === slides.length - 1 ? 'Get started' : 'Next';
+        dots.forEach(function (d, di) {
+          d.className = di === i
+            ? 'slide-dot w-6 h-2 rounded-full bg-light-primary transition-all duration-state-change'
+            : 'slide-dot w-2 h-2 rounded-full bg-light-outline-variant transition-all duration-state-change';
+        });
+      }
+
+      dots.forEach(function (d) {
+        d.addEventListener('click', function () {
+          render(Number(d.getAttribute('data-slide')));
+        });
+      });
+
+      nextBtn.addEventListener('click', function () {
+        if (idx < slides.length - 1) {
+          render(idx + 1);
+        } else {
+          window.location.href = '../login/Login.html';
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>
