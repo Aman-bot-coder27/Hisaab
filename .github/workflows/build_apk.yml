@@ -12,10 +12,17 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Generate Debug Keystore
+      - name: Generate Debug Keystore & Fallback Strings
         run: |
           keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           cp debug.keystore app/debug.keystore || true
+          mkdir -p app/src/main/res/values
+          cat << 'EOF' > app/src/main/res/values/firebase_fallback.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="default_web_client_id" translatable="false">://googleusercontent.com</string>
+          </resources>
+          EOF
       - run: chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
