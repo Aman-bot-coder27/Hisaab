@@ -2,467 +2,225 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated user profile and Hisaab preferences.",
+      "description": "Registered Hisaab user profile with normalized E.164 +91 phone and UPI ID",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the user."
-        },
-        "name": {
-          "type": "string",
-          "description": "Display name (e.g., Aarav Mehta)."
-        },
-        "phone": {
-          "type": "string",
-          "description": "+91 formatted mobile number."
-        },
-        "upiId": {
-          "type": "string",
-          "description": "User UPI VPA (e.g., aarav@okicici)."
-        },
-        "language": {
-          "type": "string",
-          "description": "Preferred language mode."
-        },
-        "themeMode": {
-          "type": "string",
-          "enum": ["LIGHT", "DARK", "SYSTEM"],
-          "description": "Theme preference."
-        },
-        "notifyNewExpense": {
-          "type": "boolean",
-          "description": "Toggle for new expense notifications."
-        },
-        "notifyReminders": {
-          "type": "boolean",
-          "description": "Toggle for settle-up reminder notifications."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
-        }
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "upiId": { "type": "string" },
+        "language": { "type": "string" },
+        "darkMode": { "type": "boolean" },
+        "updatedAt": { "type": "integer" }
       },
-      "required": [
-        "userId",
-        "name",
-        "phone",
-        "upiId",
-        "language",
-        "themeMode",
-        "notifyNewExpense",
-        "notifyReminders",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["id", "name", "phone", "upiId", "language", "darkMode", "updatedAt"]
     },
     "HisaabGroup": {
       "title": "HisaabGroup",
-      "description": "A group for splitting shared expenses.",
+      "description": "Shared multi-user expense splitting group with real UIDs and placeholder_+91XXXXXXXXXX member tokens",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner."
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "emoji": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "simplifyDebts": { "type": "boolean" },
+        "defaultSplitType": { "type": "string" },
+        "memberIds": {
+          "type": "array",
+          "items": { "type": "string" }
         },
-        "name": {
-          "type": "string",
-          "description": "Group name (up to 40 chars)."
-        },
-        "type": {
-          "type": "string",
-          "enum": ["Trip", "Flat", "Office", "Other"],
-          "description": "Group category type."
-        },
-        "iconName": {
-          "type": "string",
-          "description": "Material icon identifier."
-        },
-        "currency": {
-          "type": "string",
-          "description": "Default currency code (INR)."
-        },
-        "simplifyDebts": {
-          "type": "boolean",
-          "description": "Whether Minimum-Cash-Flow debt simplification is enabled."
-        },
-        "archived": {
-          "type": "boolean",
-          "description": "Whether the group is archived."
-        },
-        "lastActivityLabel": {
-          "type": "string",
-          "description": "Human-readable relative activity date."
-        },
-        "membersJson": {
-          "type": "string",
-          "description": "Serialized list of group members including roles and placeholder flags."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
-        }
+        "membersJson": { "type": "string" },
+        "createdAt": { "type": "integer" },
+        "updatedAt": { "type": "integer" }
       },
       "required": [
-        "userId",
+        "id",
+        "ownerId",
         "name",
-        "type",
-        "iconName",
-        "currency",
+        "category",
+        "emoji",
+        "inviteCode",
         "simplifyDebts",
-        "archived",
-        "lastActivityLabel",
+        "defaultSplitType",
+        "memberIds",
         "membersJson",
         "createdAt",
         "updatedAt"
       ]
     },
-    "ExpenseItem": {
-      "title": "ExpenseItem",
-      "description": "An expense record within a Hisaab group.",
+    "HisaabExpense": {
+      "title": "HisaabExpense",
+      "description": "Shared multi-user group expense with itemized split breakdown and comments JSON",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner."
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "groupId": { "type": "string" },
+        "groupName": { "type": "string" },
+        "title": { "type": "string" },
+        "amount": { "type": "integer" },
+        "category": { "type": "string" },
+        "paidByMemberId": { "type": "string" },
+        "paidByName": { "type": "string" },
+        "splitType": { "type": "string" },
+        "memberIds": {
+          "type": "array",
+          "items": { "type": "string" }
         },
-        "groupId": {
-          "type": "string",
-          "description": "Parent group ID."
-        },
-        "title": {
-          "type": "string",
-          "description": "Expense description."
-        },
-        "amount": {
-          "type": "integer",
-          "description": "Total amount in INR."
-        },
-        "category": {
-          "type": "string",
-          "enum": ["Food", "Travel", "Stay", "Shopping"],
-          "description": "Expense category."
-        },
-        "paidByMemberId": {
-          "type": "string",
-          "description": "Member ID who paid the bill."
-        },
-        "splitType": {
-          "type": "string",
-          "enum": ["Equally", "Exact", "Percent", "Shares"],
-          "description": "Split calculation mode."
-        },
-        "splitsJson": {
-          "type": "string",
-          "description": "Serialized map of memberId to rupee share."
-        },
-        "splitRawJson": {
-          "type": "string",
-          "description": "Serialized map of memberId to raw input value (exact, %, or shares)."
-        },
-        "commentsJson": {
-          "type": "string",
-          "description": "Serialized list of comments on the expense."
-        },
-        "dateGroupLabel": {
-          "type": "string",
-          "description": "Display date header (e.g., Today, 3 Dec)."
-        },
-        "timeLabel": {
-          "type": "string",
-          "description": "Display timestamp (e.g., 3 Dec, 9:42 PM)."
-        },
-        "addedByName": {
-          "type": "string",
-          "description": "Name of member who added the expense."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
-        }
+        "splitsJson": { "type": "string" },
+        "commentsJson": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "integer" }
       },
       "required": [
-        "userId",
+        "id",
+        "ownerId",
         "groupId",
+        "groupName",
         "title",
         "amount",
         "category",
         "paidByMemberId",
+        "paidByName",
         "splitType",
+        "memberIds",
         "splitsJson",
-        "splitRawJson",
         "commentsJson",
-        "dateGroupLabel",
-        "timeLabel",
-        "addedByName",
-        "createdAt",
-        "updatedAt"
+        "notes",
+        "createdAt"
       ]
     },
-    "SettlementRecord": {
-      "title": "SettlementRecord",
-      "description": "A recorded UPI, Cash, or Other payment settlement between two members.",
+    "HisaabSettlement": {
+      "title": "HisaabSettlement",
+      "description": "Shared multi-user UPI or cash settlement record between group members",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner."
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "groupId": { "type": "string" },
+        "groupName": { "type": "string" },
+        "fromMemberId": { "type": "string" },
+        "fromMemberName": { "type": "string" },
+        "toMemberId": { "type": "string" },
+        "toMemberName": { "type": "string" },
+        "toUpiId": { "type": "string" },
+        "amount": { "type": "integer" },
+        "method": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "memberIds": {
+          "type": "array",
+          "items": { "type": "string" }
         },
-        "groupId": {
-          "type": "string",
-          "description": "Group ID where settlement occurred."
-        },
-        "groupName": {
-          "type": "string",
-          "description": "Display name of the group."
-        },
-        "fromMemberId": {
-          "type": "string",
-          "description": "Payer member ID."
-        },
-        "fromMemberName": {
-          "type": "string",
-          "description": "Payer display name."
-        },
-        "toMemberId": {
-          "type": "string",
-          "description": "Recipient member ID."
-        },
-        "toMemberName": {
-          "type": "string",
-          "description": "Recipient display name."
-        },
-        "amount": {
-          "type": "integer",
-          "description": "Settled amount in INR."
-        },
-        "method": {
-          "type": "string",
-          "enum": ["UPI", "Cash", "Other"],
-          "description": "Payment method."
-        },
-        "note": {
-          "type": "string",
-          "description": "Optional payment note."
-        },
-        "upiTxnId": {
-          "type": "string",
-          "description": "Generated UPI transaction reference."
-        },
-        "dateTimeLabel": {
-          "type": "string",
-          "description": "Formatted date and time of receipt."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
-        }
+        "settledAt": { "type": "integer" }
       },
       "required": [
-        "userId",
+        "id",
+        "ownerId",
         "groupId",
         "groupName",
         "fromMemberId",
         "fromMemberName",
         "toMemberId",
         "toMemberName",
+        "toUpiId",
         "amount",
         "method",
-        "note",
-        "upiTxnId",
-        "dateTimeLabel",
-        "createdAt",
-        "updatedAt"
+        "referenceId",
+        "memberIds",
+        "settledAt"
       ]
     },
-    "ActivityEvent": {
-      "title": "ActivityEvent",
-      "description": "Global activity feed timeline item.",
+    "HisaabActivity": {
+      "title": "HisaabActivity",
+      "description": "Shared chronological activity log item across group members",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner."
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "amount": { "type": "integer" },
+        "isPositive": { "type": "boolean" },
+        "groupId": { "type": "string" },
+        "expenseId": { "type": "string" },
+        "memberIds": {
+          "type": "array",
+          "items": { "type": "string" }
         },
-        "groupId": {
-          "type": "string",
-          "description": "Associated group ID."
-        },
-        "groupName": {
-          "type": "string",
-          "description": "Associated group name."
-        },
-        "eventType": {
-          "type": "string",
-          "enum": ["EXPENSE_ADDED", "SETTLEMENT", "EXPENSE_DELETED"],
-          "description": "Type of activity event."
-        },
-        "actorName": {
-          "type": "string",
-          "description": "Name of actor."
-        },
-        "title": {
-          "type": "string",
-          "description": "Primary summary text."
-        },
-        "amount": {
-          "type": "integer",
-          "description": "Rupee amount involved."
-        },
-        "targetId": {
-          "type": "string",
-          "description": "Linked expenseId or settlementId."
-        },
-        "timeLabel": {
-          "type": "string",
-          "description": "Relative time label."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
-        }
+        "createdAt": { "type": "integer" }
       },
       "required": [
-        "userId",
-        "groupId",
-        "groupName",
-        "eventType",
-        "actorName",
+        "id",
+        "ownerId",
+        "type",
         "title",
+        "subtitle",
         "amount",
-        "targetId",
-        "timeLabel",
-        "createdAt",
-        "updatedAt"
+        "isPositive",
+        "groupId",
+        "expenseId",
+        "memberIds",
+        "createdAt"
       ]
     },
-    "AppNotification": {
-      "title": "AppNotification",
-      "description": "In-app notification item for reminders, comments, expenses, and settlements.",
+    "HisaabNotification": {
+      "title": "HisaabNotification",
+      "description": "Cross-user payment reminder or group update notification",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner."
-        },
-        "notifType": {
-          "type": "string",
-          "enum": ["REMINDER", "COMMENT", "EXPENSE", "SETTLEMENT"],
-          "description": "Notification category."
-        },
-        "actorName": {
-          "type": "string",
-          "description": "Name of person triggering notification."
-        },
-        "message": {
-          "type": "string",
-          "description": "Hinglish notification body."
-        },
-        "amount": {
-          "type": "integer",
-          "description": "Optional rupee amount."
-        },
-        "groupId": {
-          "type": "string",
-          "description": "Linked group ID."
-        },
-        "groupName": {
-          "type": "string",
-          "description": "Linked group name."
-        },
-        "targetId": {
-          "type": "string",
-          "description": "Linked expense or settlement ID."
-        },
-        "timeLabel": {
-          "type": "string",
-          "description": "Relative time string."
-        },
-        "unread": {
-          "type": "boolean",
-          "description": "Whether the notification is unread."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
-        }
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "groupId": { "type": "string" },
+        "amount": { "type": "integer" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "integer" }
       },
       "required": [
-        "userId",
-        "notifType",
-        "actorName",
-        "message",
-        "amount",
+        "id",
+        "ownerId",
+        "senderId",
+        "type",
+        "title",
+        "body",
         "groupId",
-        "groupName",
-        "targetId",
-        "timeLabel",
-        "unread",
-        "createdAt",
-        "updatedAt"
+        "amount",
+        "isRead",
+        "createdAt"
       ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Stores user profile and app preferences."
+      "description": "Registered user profile documents searchable by E.164 phone"
     },
-    "/users/{userId}/groups/{groupId}": {
+    "/groups/{groupId}": {
       "schema": { "$ref": "#/entities/HisaabGroup" },
-      "description": "Stores user's expense splitting groups."
+      "description": "Shared multi-user groups accessible by memberIds and placeholder claimants"
     },
-    "/users/{userId}/expenses/{expenseId}": {
-      "schema": { "$ref": "#/entities/ExpenseItem" },
-      "description": "Stores expenses across the user's groups."
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/HisaabExpense" },
+      "description": "Shared multi-user expenses accessible by group memberIds"
     },
-    "/users/{userId}/settlements/{settlementId}": {
-      "schema": { "$ref": "#/entities/SettlementRecord" },
-      "description": "Stores UPI/Cash settlement receipts."
+    "/settlements/{settlementId}": {
+      "schema": { "$ref": "#/entities/HisaabSettlement" },
+      "description": "Shared multi-user settlements accessible by group memberIds"
     },
-    "/users/{userId}/activities/{activityId}": {
-      "schema": { "$ref": "#/entities/ActivityEvent" },
-      "description": "Stores chronological activity feed events."
+    "/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/HisaabActivity" },
+      "description": "Shared multi-user activity feed events accessible by memberIds"
     },
-    "/users/{userId}/notifications/{notificationId}": {
-      "schema": { "$ref": "#/entities/AppNotification" },
-      "description": "Stores user notifications."
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/HisaabNotification" },
+      "description": "User notifications scoped to ownerId and senderId"
     }
   }
 }

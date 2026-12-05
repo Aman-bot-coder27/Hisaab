@@ -1,34 +1,66 @@
 package com.example.data
 
 import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+
+/**
+ * Normalizes any Indian mobile number input into strict E.164 format (+91XXXXXXXXXX).
+ * Returns null if the input does not contain a valid 10-digit Indian mobile number.
+ */
+fun normalizeIndianPhone(rawPhone: String): String? {
+    val digitsOnly = rawPhone.filter { it.isDigit() }
+    val tenDigits = when {
+        digitsOnly.length == 10 -> digitsOnly
+        digitsOnly.length == 12 && digitsOnly.startsWith("91") -> digitsOnly.substring(2)
+        digitsOnly.length == 11 && digitsOnly.startsWith("0") -> digitsOnly.substring(1)
+        else -> return null
+    }
+    if (tenDigits.length != 10 || tenDigits.first() !in listOf('6', '7', '8', '9')) {
+        return null
+    }
+    return "+91$tenDigits"
+}
+
+fun formatIndianPhoneDisplay(e164Phone: String): String {
+    val norm = normalizeIndianPhone(e164Phone) ?: return e164Phone
+    val digits = norm.removePrefix("+91")
+    return if (digits.length == 10) "+91 ${digits.substring(0, 5)} ${digits.substring(5)}" else norm
+}
+
+fun isValidUpiId(upiId: String?): Boolean {
+    if (upiId.isNullOrBlank()) return false
+    val trimmed = upiId.trim()
+    val parts = trimmed.split("@")
+    return parts.size == 2 && parts[0].length >= 2 && parts[1].length >= 2 && !trimmed.contains(" ")
+}
 
 @Keep
 @IgnoreExtraProperties
 data class UserProfile(
-    @DocumentId val id: String = "",
-    val userId: String = "",
-    val name: String = "Aarav Mehta",
-    val phone: String = "+91 98765 43210",
-    val upiId: String = "aarav@okicici",
-    val avatarInitials: String = "AM",
-    val language: String = "English + Hinglish",
-    val themeMode: String = "Light",
-    val notifyNewExpense: Boolean = true,
-    val notifyReminders: Boolean = true,
+    val id: String = "",
+    val name: String = "",
+    val phone: String = "",
+    val upiId: String = "",
+    val language: String = "Hinglish", // "English", "Hinglish", "Hindi"
+    val darkMode: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis(),
     val pushNotifications: Boolean = true,
-    val whatsappReminders: Boolean = true,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
+    val whatsappReminders: Boolean = true
+) {
+    val avatarInitials: String
+        get() = DebtSimplifier.initialsFor(name.ifBlank { "Hisaab User" })
+    val themeMode: String
+        get() = if (darkMode) "Dark" else "Light"
+    val hasVerifiedIndianPhone: Boolean
+        get() = normalizeIndianPhone(phone) != null
+}
 
 data class GroupMember(
     val id: String = "",
@@ -38,9 +70,10 @@ data class GroupMember(
     val avatarInitials: String = "GM",
     val role: String = "Member", // "Admin", "Member", "Placeholder"
     val avatarColorKey: String = "secondary",
-    val isPlaceholder: Boolean = role == "Placeholder"
+    val isPlaceholder: Boolean = role == "Placeholder" || id.startsWith("placeholder_")
 ) {
-    val isCurrentUser: Boolean get() = id == "m_aarav"
+    val hasValidUpi: Boolean
+        get() = !isPlaceholder && isValidUpiId(upiId)
 }
 
 data class ExpenseSplit(
@@ -53,7 +86,7 @@ data class ExpenseSplit(
 
 data class ExpenseComment(
     val id: String = "",
-    val authorId: String = "m_aarav",
+    val authorId: String = "",
     val authorName: String = "",
     val text: String = "",
     val timeLabel: String = "",
@@ -63,62 +96,69 @@ data class ExpenseComment(
 @Keep
 @IgnoreExtraProperties
 data class HisaabGroup(
-    @DocumentId val id: String = "",
-    val userId: String = "",
-    val ownerId: String = userId,
+    val id: String = "",
+    val ownerId: String = "",
     val name: String = "",
-    val type: String = "Trip", // "Trip", "Flat", "Office", "Other"
-    val iconName: String = "flight_takeoff",
-    val currency: String = "INR",
+    val category: String = "Trip", // "Trip", "Flat", "Office", "Other"
+    val emoji: String = "flight_takeoff",
+    val inviteCode: String = "HISAAB",
     val simplifyDebts: Boolean = true,
-    val archived: Boolean = false,
-    val lastActivityLabel: String = "Today",
+    val defaultSplitType: String = "EQUAL",
+    val memberIds: List<String> = emptyList(),
     val membersJson: String = "[]",
-    val members: List<GroupMember> = parseMembersJson(membersJson),
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val archived: Boolean = false
 ) {
-    fun parsedMembers(): List<GroupMember> = if (members.isNotEmpty()) members else parseMembersJson(membersJson)
+    val type: String get() = category
+    val iconName: String get() = emoji
+    val members: List<GroupMember> get() = parseMembersJson(membersJson)
+    fun parsedMembers(): List<GroupMember> = parseMembersJson(membersJson)
 }
 
 @Keep
 @IgnoreExtraProperties
 data class ExpenseItem(
-    @DocumentId val id: String = "",
-    val userId: String = "",
-    val ownerId: String = userId,
+    val id: String = "",
+    val ownerId: String = "",
     val groupId: String = "",
+    val groupName: String = "",
     val title: String = "",
     val amount: Long = 0L,
-    val category: String = "Food", // "Food", "Travel", "Stay", "Shopping"
-    val paidByMemberId: String = "m_aarav",
-    val paidById: String = paidByMemberId,
-    val addedByName: String = "Aarav Mehta",
-    val paidByName: String = addedByName,
-    val splitType: String = "Equally", // "Equally", "Exact", "%", "Shares"
+    val category: String = "Food",
+    val paidByMemberId: String = "",
+    val paidByName: String = "",
+    val splitType: String = "EQUAL", // "EQUAL", "EXACT", "PERCENTAGE"
+    val memberIds: List<String> = emptyList(),
     val splitsJson: String = "{}",
-    val splitRawJson: String = "{}",
     val commentsJson: String = "[]",
-    val dateGroupLabel: String = "14 Mar 2026",
-    val dateLabel: String = dateGroupLabel,
-    val timeLabel: String = "14 Mar, 9:42 PM",
-    val splits: List<ExpenseSplit> = emptyList(),
-    val comments: List<ExpenseComment> = emptyList(),
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis()
 ) {
-    fun parsedSplits(): Map<String, Int> {
-        if (splits.isNotEmpty()) {
-            return splits.associate { it.memberId to it.amount.toInt() }
+    val paidById: String get() = paidByMemberId
+    val dateLabel: String
+        get() = notes.ifBlank {
+            SimpleDateFormat("dd MMM yyyy", Locale.US).format(Date(createdAt))
         }
-        return parseIntMapJson(splitsJson)
-    }
+    val dateGroupLabel: String get() = dateLabel
+    val splits: List<ExpenseSplit>
+        get() {
+            val map = parsedSplits()
+            return map.entries.map { (mId, amt) ->
+                ExpenseSplit(
+                    memberId = mId,
+                    memberName = mId,
+                    amount = amt.toLong(),
+                    percentage = if (amount > 0) (amt * 100.0 / amount) else 0.0,
+                    shares = 1
+                )
+            }
+        }
+    val comments: List<ExpenseComment>
+        get() = parsedComments()
 
-    fun parsedRawSplits(): Map<String, Int> = parseIntMapJson(splitRawJson)
-
-    fun parsedComments(): List<ExpenseComment> {
-        return if (comments.isNotEmpty()) comments else parseCommentsJson(commentsJson)
-    }
+    fun parsedSplits(): Map<String, Int> = parseIntMapJson(splitsJson)
+    fun parsedComments(): List<ExpenseComment> = parseCommentsJson(commentsJson)
 }
 
 typealias HisaabExpense = ExpenseItem
@@ -126,78 +166,76 @@ typealias HisaabExpense = ExpenseItem
 @Keep
 @IgnoreExtraProperties
 data class SettlementRecord(
-    @DocumentId val id: String = "",
-    val userId: String = "",
-    val ownerId: String = userId,
+    val id: String = "",
+    val ownerId: String = "",
     val groupId: String = "",
     val groupName: String = "",
     val fromMemberId: String = "",
     val fromMemberName: String = "",
     val toMemberId: String = "",
     val toMemberName: String = "",
-    val toUpiId: String = "priya@okaxis",
+    val toUpiId: String = "",
     val amount: Long = 0L,
-    val method: String = "UPI", // "UPI", "Cash", "Other"
-    val note: String = "",
-    val upiTxnId: String = "",
-    val upiTxId: String = upiTxnId.ifBlank { "UPI/409283746512" },
-    val dateTimeLabel: String = "14 Mar 2026 • 5:22 PM",
-    val timestampLabel: String = dateTimeLabel,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
+    val method: String = "UPI", // "UPI" or "CASH"
+    val referenceId: String = "",
+    val memberIds: List<String> = emptyList(),
+    val settledAt: Long = System.currentTimeMillis()
+) {
+    val upiTxId: String get() = referenceId.ifBlank { "UPI/$settledAt" }
+    val note: String get() = "Group settlement (${groupName})"
+    val timestampLabel: String
+        get() = SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.US).format(Date(settledAt))
+}
 
 typealias HisaabSettlement = SettlementRecord
 
 @Keep
 @IgnoreExtraProperties
 data class ActivityEvent(
-    @DocumentId val id: String = "",
-    val userId: String = "",
-    val ownerId: String = userId,
-    val groupId: String = "",
-    val groupName: String = "",
-    val eventType: String = "EXPENSE_ADDED",
-    val type: String = eventType,
-    val actorName: String = "",
+    val id: String = "",
+    val ownerId: String = "",
+    val type: String = "EXPENSE", // "EXPENSE", "SETTLEMENT", "GROUP", "COMMENT"
     val title: String = "",
     val subtitle: String = "",
     val amount: Long = 0L,
-    val amountImpact: Long = amount,
-    val statusLabel: String = "Milna hai · +₹0",
-    val targetId: String = "",
-    val referenceId: String = targetId,
-    val timeLabel: String = "Today, 9:42 PM",
-    val timestampLabel: String = timeLabel,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
+    val isPositive: Boolean = true,
+    val groupId: String = "",
+    val expenseId: String = "",
+    val memberIds: List<String> = emptyList(),
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    val referenceId: String get() = expenseId
+    val timestampLabel: String
+        get() = SimpleDateFormat("dd MMM, hh:mm a", Locale.US).format(Date(createdAt))
+    val statusLabel: String
+        get() = when {
+            type == "SETTLEMENT" -> "Settled · ${formatRupees(amount)}"
+            amount == 0L -> "Settled · ₹0"
+            isPositive -> "Milna hai · +${formatRupees(amount)}"
+            else -> "Dena hai · −${formatRupees(amount)}"
+        }
+}
 
 typealias HisaabActivity = ActivityEvent
 
 @Keep
 @IgnoreExtraProperties
 data class AppNotification(
-    @DocumentId val id: String = "",
-    val userId: String = "",
-    val ownerId: String = userId,
-    val notifType: String = "REMINDER",
-    val type: String = notifType,
-    val actorName: String = "",
+    val id: String = "",
+    val ownerId: String = "",
+    val senderId: String = "",
+    val type: String = "REMINDER", // "REMINDER", "EXPENSE", "SETTLEMENT", "INVITE"
     val title: String = "",
-    val message: String = "",
-    val body: String = message,
-    val amount: Long = 0L,
+    val body: String = "",
     val groupId: String = "",
-    val groupName: String = "",
-    val targetId: String = "",
-    val timeLabel: String = "10 min ago",
-    val timestampLabel: String = timeLabel,
-    val unread: Boolean = true,
-    val isUnread: Boolean = unread,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
+    val amount: Long = 0L,
+    val isRead: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    val isUnread: Boolean get() = !isRead
+    val timestampLabel: String
+        get() = SimpleDateFormat("dd MMM, hh:mm a", Locale.US).format(Date(createdAt))
+}
 
 typealias HisaabNotification = AppNotification
 
@@ -211,8 +249,8 @@ data class SuggestedSettlement(
     val toMember: GroupMember,
     val amount: Long
 ) {
-    val involvesCurrentUser: Boolean
-        get() = fromMember.isCurrentUser || toMember.isCurrentUser
+    fun involvesUser(currentUserId: String): Boolean =
+        fromMember.id == currentUserId || toMember.id == currentUserId
 }
 
 data class SmartDraftExpense(
@@ -222,7 +260,7 @@ data class SmartDraftExpense(
     val amount: Long,
     val category: String,
     val splitType: String = "Equally",
-    val memberCount: Int = 3,
+    val memberCount: Int = 2,
     val perPersonAmount: Long = amount / memberCount.coerceAtLeast(1)
 )
 
@@ -231,8 +269,11 @@ data class BuddyChatMessage(
     val isUser: Boolean,
     val text: String,
     val timestampLabel: String,
+    val isError: Boolean = false,
     val smartDraft: SmartDraftExpense? = null,
     val settleActionGroupId: String? = null,
+    val settleActionFromMemberId: String? = null,
+    val settleActionToMemberId: String? = null,
     val settleActionRecipientName: String? = null,
     val settleActionAmount: Long? = null
 )
@@ -263,17 +304,19 @@ fun parseMembersJson(json: String): List<GroupMember> {
         val arr = JSONArray(json)
         (0 until arr.length()).map { i ->
             val obj = arr.getJSONObject(i)
+            val id = obj.optString("id", "m_$i")
             val name = obj.optString("name", "Member")
             val role = obj.optString("role", "Member")
+            val isPlaceholder = obj.optBoolean("isPlaceholder", role == "Placeholder" || id.startsWith("placeholder_"))
             GroupMember(
-                id = obj.optString("id", "m_$i"),
+                id = id,
                 name = name,
                 phone = obj.optString("phone", ""),
-                upiId = obj.optString("upiId", if (role == "Placeholder") "" else "${name.substringBefore(" ").lowercase()}@okicici"),
+                upiId = if (isPlaceholder) "" else obj.optString("upiId", ""),
                 avatarInitials = obj.optString("avatarInitials", DebtSimplifier.initialsFor(name)),
-                role = role,
+                role = if (isPlaceholder) "Placeholder" else role,
                 avatarColorKey = obj.optString("avatarColorKey", "secondary"),
-                isPlaceholder = obj.optBoolean("isPlaceholder", role == "Placeholder")
+                isPlaceholder = isPlaceholder
             )
         }
     } catch (_: Exception) {
@@ -330,7 +373,7 @@ fun parseCommentsJson(json: String): List<ExpenseComment> {
             val t = obj.optString("timeLabel", "Just now")
             ExpenseComment(
                 id = obj.optString("id", "c_$i"),
-                authorId = obj.optString("authorId", "m_aarav"),
+                authorId = obj.optString("authorId", ""),
                 authorName = obj.optString("authorName", "Member"),
                 text = obj.optString("text", ""),
                 timeLabel = t,
@@ -342,7 +385,22 @@ fun parseCommentsJson(json: String): List<ExpenseComment> {
     }
 }
 
-// Currency Formatter with Indian numbering format (₹1,850, +₹1,850, −₹820)
+fun toFirestoreSplitType(uiSplitType: String): String {
+    return when (uiSplitType.uppercase()) {
+        "EXACT" -> "EXACT"
+        "%", "PERCENTAGE", "SHARES" -> "PERCENTAGE"
+        else -> "EQUAL"
+    }
+}
+
+fun toUiSplitType(firestoreSplitType: String): String {
+    return when (firestoreSplitType.uppercase()) {
+        "EXACT" -> "Exact"
+        "PERCENTAGE" -> "%"
+        else -> "Equally"
+    }
+}
+
 fun formatRupees(amount: Long, showSign: Boolean = false): String {
     val absAmt = abs(amount)
     val formatter = NumberFormat.getIntegerInstance(Locale("en", "IN"))

@@ -4,9 +4,9 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.BuddyChatMessage
-import com.example.data.DebtSimplifier
 import com.example.data.HisaabGroup
 import com.example.data.SmartDraftExpense
+import com.example.data.SuggestedSettlement
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
@@ -21,15 +21,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 class BuddyAiViewModel : ViewModel() {
 
     companion object {
         private const val TAG = "BuddyAiViewModel"
-        private const val PRIMARY_MODEL = "gemini-2.5-flash"
-        private const val FALLBACK_MODEL = "gemini-2.5-flash-lite"
-        private const val DEEP_THINKING_MODEL = "gemini-2.5-pro"
+        private const val PRIMARY_MODEL = "gemini-4-hydrogen"
+        private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
         private const val PRIMARY_TIMEOUT_MS = 25_000L
         private const val FALLBACK_TIMEOUT_MS = 35_000L
     }
@@ -37,25 +39,10 @@ class BuddyAiViewModel : ViewModel() {
     private val _messages = MutableStateFlow<List<BuddyChatMessage>>(
         listOf(
             BuddyChatMessage(
-                id = "msg_welcome_1",
+                id = "msg_welcome_live",
                 isUser = false,
-                text = "Namaste Aarav! Main Buddy hoon — aapka AI Hisaab Assistant. Ask me anything about your group balances, Goa Trip spend, or tell me to draft an expense!",
-                timestampLabel = "10:15 AM"
-            ),
-            BuddyChatMessage(
-                id = "msg_user_initial",
-                isUser = true,
-                text = "Kis-kisko kitna dena hai?",
-                timestampLabel = "10:16 AM"
-            ),
-            BuddyChatMessage(
-                id = "msg_buddy_initial",
-                isUser = false,
-                text = "Aapka overall net balance +₹1,630 (Milna hai) hai:\n\n• Koramangala Flat 4B: Aapko Priya Verma ko −₹820 Dena hai (WiFi & Utilities).\n• Goa Trip 2026: Aapko Rohan (+₹1,450) aur Kabir (+₹400) se total +₹1,850 Milna hai.\n• Office Chai & Snacks: Aapko +₹600 Milna hai.\n• Lonavala Weekend: Settled ₹0.",
-                timestampLabel = "10:16 AM",
-                settleActionGroupId = "grp_flat_4b",
-                settleActionRecipientName = "Priya Verma",
-                settleActionAmount = 820L
+                text = "Namaste! Main Buddy hoon — aapka live AI Hisaab Assistant. Aapke Firestore groups, member balances, aur expenses mere saath real-time connected hain. Puchiye \"Kis-kisko kitna dena hai?\" ya boliye \"Draft ₹500 Chai expense\"!",
+                timestampLabel = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
             )
         )
     )
@@ -67,7 +54,7 @@ class BuddyAiViewModel : ViewModel() {
     private val _deepThinkingEnabled = MutableStateFlow(false)
     val deepThinkingEnabled: StateFlow<Boolean> = _deepThinkingEnabled.asStateFlow()
 
-    private val _dailyQueryCount = MutableStateFlow(18)
+    private val _dailyQueryCount = MutableStateFlow(20)
     val dailyQueryCount: StateFlow<Int> = _dailyQueryCount.asStateFlow()
 
     private val conversationHistory = mutableListOf<Content>()
@@ -79,36 +66,40 @@ class BuddyAiViewModel : ViewModel() {
     fun sendUserPrompt(
         promptText: String,
         hisaabContext: String,
-        groups: List<HisaabGroup>
+        groups: List<HisaabGroup>,
+        currentUserId: String = "",
+        suggestedSettlementsByGroup: Map<String, List<SuggestedSettlement>> = emptyMap()
     ) {
         val cleanPrompt = promptText.trim()
         if (cleanPrompt.isBlank() || _isGenerating.value) return
 
+        val nowLabel = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
         val userMsg = BuddyChatMessage(
             id = "msg_${UUID.randomUUID().toString().take(8)}",
             isUser = true,
             text = cleanPrompt,
-            timestampLabel = "Just now"
+            timestampLabel = nowLabel
         )
         _messages.value = _messages.value + userMsg
         if (_dailyQueryCount.value > 0) {
             _dailyQueryCount.value -= 1
         }
 
-        // Detect if the prompt is asking to draft an expense or settle up
-        val detectedDraft = parseSmartDraftFromPrompt(cleanPrompt, groups)
-        val detectedSettle = parseSettleUpFromPrompt(cleanPrompt)
+        val detectedDraft = parseSmartDraftFromLiveGroups(cleanPrompt, groups)
+        val detectedSettle = findLiveSettlementAction(cleanPrompt, currentUserId, suggestedSettlementsByGroup)
 
         val assistantMsgId = "msg_${UUID.randomUUID().toString().take(8)}"
         val placeholderMsg = BuddyChatMessage(
             id = assistantMsgId,
             isUser = false,
-            text = if (_deepThinkingEnabled.value) "Deep thinking across your Hisaab ledger..." else "Checking your Hisaab ledger...",
-            timestampLabel = "Just now",
+            text = if (_deepThinkingEnabled.value) "Analyzing your live Firestore Hisaab ledger..." else "Checking your live Hisaab ledger...",
+            timestampLabel = nowLabel,
             smartDraft = detectedDraft,
-            settleActionGroupId = detectedSettle?.first,
-            settleActionRecipientName = detectedSettle?.second,
-            settleActionAmount = detectedSettle?.third
+            settleActionGroupId = detectedSettle?.groupId,
+            settleActionFromMemberId = detectedSettle?.fromMemberId,
+            settleActionToMemberId = detectedSettle?.toMemberId,
+            settleActionRecipientName = detectedSettle?.recipientName,
+            settleActionAmount = detectedSettle?.amount
         )
         _messages.value = _messages.value + placeholderMsg
         _isGenerating.value = true
@@ -124,30 +115,39 @@ class BuddyAiViewModel : ViewModel() {
                     history = requestHistory,
                     deepThinking = _deepThinkingEnabled.value,
                     onPartialUpdate = { partial ->
-                        updateMessageText(assistantMsgId, partial)
+                        updateMessageText(assistantMsgId, partial, isError = false)
                     }
                 )
-                val finalResponse = streamedResponse.trim().ifBlank {
-                    buildDeterministicFallbackReply(cleanPrompt, detectedDraft)
+                val finalResponse = streamedResponse.trim()
+                if (finalResponse.isNotEmpty()) {
+                    updateMessageText(assistantMsgId, finalResponse, isError = false)
+                    conversationHistory.add(userTurn)
+                    conversationHistory.add(content("model") { text(finalResponse) })
+                } else {
+                    updateMessageText(
+                        assistantMsgId,
+                        "Buddy received an empty response from Gemini. Please tap your question again.",
+                        isError = true
+                    )
                 }
-                updateMessageText(assistantMsgId, finalResponse)
-                conversationHistory.add(userTurn)
-                conversationHistory.add(content("model") { text(finalResponse) })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Buddy AI generation failed, falling back to context summary", e)
-                val fallbackText = buildDeterministicFallbackReply(cleanPrompt, detectedDraft)
-                updateMessageText(assistantMsgId, fallbackText)
+                Log.e(TAG, "Buddy AI live generation failed", e)
+                updateMessageText(
+                    assistantMsgId,
+                    "Buddy could not reach Gemini right now (${e.localizedMessage ?: "Network/AI error"}). Please try sending your message again.",
+                    isError = true
+                )
             } finally {
                 _isGenerating.value = false
             }
         }
     }
 
-    private fun updateMessageText(messageId: String, newText: String) {
+    private fun updateMessageText(messageId: String, newText: String, isError: Boolean) {
         _messages.value = _messages.value.map { msg ->
-            if (msg.id == messageId) msg.copy(text = newText) else msg
+            if (msg.id == messageId) msg.copy(text = newText, isError = isError) else msg
         }
     }
 
@@ -157,14 +157,13 @@ class BuddyAiViewModel : ViewModel() {
         deepThinking: Boolean,
         onPartialUpdate: (String) -> Unit
     ): String {
-        val primaryModelName = if (deepThinking) DEEP_THINKING_MODEL else PRIMARY_MODEL
         val primaryThinkingLevel = if (deepThinking) ThinkingLevel.HIGH else ThinkingLevel.LOW
 
         var accumulated = ""
         try {
             return withTimeout(PRIMARY_TIMEOUT_MS) {
                 val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-                    modelName = primaryModelName,
+                    modelName = PRIMARY_MODEL,
                     generationConfig = generationConfig {
                         thinkingConfig = thinkingConfig {
                             thinkingLevel = primaryThinkingLevel
@@ -214,61 +213,60 @@ class BuddyAiViewModel : ViewModel() {
     private fun buildSystemInstruction(hisaabContext: String): String {
         return """
             You are Buddy, the friendly India-first AI Hisaab Assistant inside the Hisaab app ("Hisaab kitaab, bina jhagde ke").
-            Follow these strict rules:
-            1. Speak naturally in clear English + Hinglish.
-            2. Strictly use the terminology: "Group", "Expense", "Split", "Settle up", "Milna hai" (always with + sign), "Dena hai" (always with − sign), and "Settled". NEVER use the phrase "Lena hai".
-            3. Always quote exact ₹ figures from the live ledger context below.
-            4. Keep responses concise (3-6 lines max) and well-structured with bullet points.
-            5. If the user asks to draft an expense (e.g. "Draft ₹500 Chai expense"), confirm that you have prepared the Smart Draft Expense card below so they can tap "Review & Save Expense".
+            Follow these rules strictly on every turn:
+            1. Reply dynamically and conversationally in natural Hinglish (or the user's requested language), grounded 100% in the LIVE HISAAB LEDGER CONTEXT below.
+            2. Never invent fake groups (like Goa Trip or Priya Verma) if they are not in the LIVE HISAAB LEDGER CONTEXT below. If the user has 0 groups, tell them kindly that "Abhi koi hisaab pending nahi hai — pehla group banayein!"
+            3. Strictly use the terminology: "Group", "Expense", "Split", "Settle up", "Milna hai" (always with + sign), "Dena hai" (always with − sign), and "Settled". NEVER use the phrase "Lena hai".
+            4. Quote exact ₹ rupee amounts and member names from the live Firestore ledger context below.
+            5. Keep responses concise (3-6 lines or bullet points).
+            6. If the user asks to draft or add an expense (e.g. "Draft ₹500 Chai expense"), confirm the exact group and per-person split shown in the interactive Smart Draft Expense card below.
 
             LIVE HISAAB LEDGER CONTEXT:
             $hisaabContext
         """.trimIndent()
     }
 
-    private fun parseSmartDraftFromPrompt(prompt: String, groups: List<HisaabGroup>): SmartDraftExpense? {
+    private fun parseSmartDraftFromLiveGroups(prompt: String, groups: List<HisaabGroup>): SmartDraftExpense? {
+        if (groups.isEmpty()) return null
         val lower = prompt.lowercase()
         val isDraftIntent = lower.contains("draft") ||
             lower.contains("add expense") ||
             lower.contains("kharch") ||
+            lower.contains("split") ||
             lower.contains("chai") ||
-            lower.contains("split ₹") ||
+            lower.contains("dinner") ||
+            lower.contains("lunch") ||
+            lower.contains("cab") ||
             lower.contains("bill")
 
-        if (!isDraftIntent && !Regex("""₹?\s*(\d{2,6})""").containsMatchIn(prompt)) {
-            return null
-        }
+        val amountMatch = Regex("""(?:₹|rs\.?|inr)?\s*(\d{2,7})""", RegexOption.IGNORE_CASE).find(prompt)
+        val amount = amountMatch?.groupValues?.getOrNull(1)?.toLongOrNull() ?: return null
+        if (!isDraftIntent) return null
 
-        val amountMatch = Regex("""(?:₹|rs\.?|inr)?\s*(\d{2,6})""", RegexOption.IGNORE_CASE).find(prompt)
-        val amount = amountMatch?.groupValues?.getOrNull(1)?.toLongOrNull() ?: if (lower.contains("chai")) 500L else return null
-
-        val matchedGroup = when {
-            lower.contains("goa") || lower.contains("trip") -> groups.find { it.id == "grp_goa_2026" }
-            lower.contains("flat") || lower.contains("koramangala") || lower.contains("rent") -> groups.find { it.id == "grp_flat_4b" }
-            lower.contains("chai") || lower.contains("office") || lower.contains("snack") -> groups.find { it.id == "grp_office_chai" }
-            lower.contains("lonavala") -> groups.find { it.id == "grp_lonavala" }
-            else -> groups.find { it.id == "grp_office_chai" } ?: groups.firstOrNull()
-        } ?: return null
+        val matchedGroup = groups.firstOrNull { grp ->
+            lower.contains(grp.name.lowercase()) ||
+                grp.name.split(" ").any { word -> word.length >= 3 && lower.contains(word.lowercase()) }
+        } ?: groups.first()
 
         val category = when {
-            lower.contains("flight") || lower.contains("cab") || lower.contains("scooty") || lower.contains("fuel") -> "Travel"
-            lower.contains("villa") || lower.contains("hotel") || lower.contains("rent") || lower.contains("wifi") -> "Stay"
-            lower.contains("shop") || lower.contains("grocery") -> "Shopping"
+            lower.contains("flight") || lower.contains("cab") || lower.contains("uber") || lower.contains("ola") || lower.contains("fuel") -> "Travel"
+            lower.contains("hotel") || lower.contains("rent") || lower.contains("wifi") || lower.contains("stay") -> "Stay"
+            lower.contains("shop") || lower.contains("grocery") || lower.contains("blinkit") -> "Shopping"
             else -> "Food"
         }
 
-        val title = when {
-            lower.contains("chai") -> "Evening Chai & Samosa"
-            lower.contains("dinner") -> "Team Dinner"
-            lower.contains("cab") -> "Airport Cab Split"
-            else -> "Quick Group Expense"
-        }
+        val cleanedTitle = prompt
+            .replace(Regex("""(?i)\b(draft|add|expense|split|for|in|group|rs\.?|inr)\b"""), "")
+            .replace(Regex("""₹?\s*\d{2,7}"""), "")
+            .trim()
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
+            .ifBlank { "Group Expense" }
 
-        val count = matchedGroup.members.size.coerceAtLeast(1)
+        val count = matchedGroup.parsedMembers().size.coerceAtLeast(1)
         return SmartDraftExpense(
             groupId = matchedGroup.id,
             groupName = matchedGroup.name,
-            title = title,
+            title = cleanedTitle.take(40),
             amount = amount,
             category = category,
             splitType = "Equally",
@@ -277,40 +275,36 @@ class BuddyAiViewModel : ViewModel() {
         )
     }
 
-    private fun parseSettleUpFromPrompt(prompt: String): Triple<String, String, Long>? {
-        val lower = prompt.lowercase()
-        return if (lower.contains("dena") || lower.contains("priya") || lower.contains("flat") || lower.contains("kis-kisko")) {
-            Triple("grp_flat_4b", "Priya Verma", 820L)
-        } else null
-    }
+    private data class LiveSettleAction(
+        val groupId: String,
+        val fromMemberId: String,
+        val toMemberId: String,
+        val recipientName: String,
+        val amount: Long
+    )
 
-    private fun buildDeterministicFallbackReply(prompt: String, draft: SmartDraftExpense?): String {
+    private fun findLiveSettlementAction(
+        prompt: String,
+        currentUserId: String,
+        suggestedByGroup: Map<String, List<SuggestedSettlement>>
+    ): LiveSettleAction? {
+        if (currentUserId.isBlank()) return null
         val lower = prompt.lowercase()
-        if (draft != null) {
-            return "Maine ${draft.groupName} ke liye ${DebtSimplifier.formatRupees(draft.amount)} ka \"${draft.title}\" Smart Draft ready kar diya hai (${draft.memberCount} members mein Equally split = ${DebtSimplifier.formatRupees(draft.perPersonAmount)}/person). Neeche card par tap karke pre-fill aur save karein!"
+        if (!lower.contains("dena") && !lower.contains("settle") && !lower.contains("pay") && !lower.contains("hisaab")) {
+            return null
         }
-        return when {
-            lower.contains("goa") -> {
-                "Goa Trip 2026 Hisaab Summary:\n" +
-                    "• Total Group Spend: ₹18,400 (Villa ₹12,000, Thalassa Dinner ₹4,800, Scooty Fuel ₹1,600)\n" +
-                    "• Aapko Milna hai: +₹1,850 (Rohan Sharma se +₹1,450 aur Kabir Nair se +₹400)."
-            }
-            lower.contains("flat") || lower.contains("priya") -> {
-                "Koramangala Flat 4B Hisaab:\n" +
-                    "• Total Spend: ₹5,680 (ACT Fibernet + Blinkit Groceries + Maid)\n" +
-                    "• Aapko Priya Verma ko −₹820 Dena hai (UPI: priya@okaxis)."
-            }
-            lower.contains("chai") || lower.contains("office") -> {
-                "Office Chai & Snacks Hisaab:\n" +
-                    "• Total Spend: ₹900\n" +
-                    "• Aapko +₹600 Milna hai (Neha +₹300, Vikram +₹300)."
-            }
-            else -> {
-                "Aapka Overall Hisaab Net Balance +₹1,630 hai:\n" +
-                    "• Aapko Milna hai: +₹2,450 (Goa Trip 2026 +₹1,850, Office Chai & Snacks +₹600)\n" +
-                    "• Aapko Dena hai: −₹820 (Koramangala Flat 4B mein Priya Verma ko)\n" +
-                    "• Lonavala Weekend: Settled ₹0"
+        for ((groupId, suggestions) in suggestedByGroup) {
+            val myDebt = suggestions.firstOrNull { it.fromMember.id == currentUserId && it.amount > 0L }
+            if (myDebt != null) {
+                return LiveSettleAction(
+                    groupId = groupId,
+                    fromMemberId = myDebt.fromMember.id,
+                    toMemberId = myDebt.toMember.id,
+                    recipientName = myDebt.toMember.name,
+                    amount = myDebt.amount
+                )
             }
         }
+        return null
     }
 }

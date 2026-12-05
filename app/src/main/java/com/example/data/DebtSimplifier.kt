@@ -43,7 +43,10 @@ object DebtSimplifier {
         }
     }
 
-    fun computeSimplifiedDebts(netBalances: List<MemberNetBalance>): List<SuggestedSettlement> {
+    fun computeSimplifiedDebts(
+        netBalances: List<MemberNetBalance>,
+        currentUserId: String = ""
+    ): List<SuggestedSettlement> {
         val creditors = mutableListOf<Pair<GroupMember, Long>>()
         val debtors = mutableListOf<Pair<GroupMember, Long>>()
 
@@ -87,7 +90,7 @@ object DebtSimplifier {
         }
 
         return result.sortedWith(
-            compareByDescending<SuggestedSettlement> { it.involvesCurrentUser }
+            compareByDescending<SuggestedSettlement> { it.involvesUser(currentUserId) }
                 .thenByDescending { it.amount }
         )
     }
@@ -95,10 +98,11 @@ object DebtSimplifier {
     fun computePairwiseDebts(
         group: HisaabGroup,
         expenses: List<ExpenseItem>,
-        settlements: List<SettlementRecord>
+        settlements: List<SettlementRecord>,
+        currentUserId: String = ""
     ): List<SuggestedSettlement> {
         val memberMap = group.parsedMembers().associateBy { it.id }
-        return calculateDirectPairwiseDebts(memberMap, expenses, settlements)
+        return calculateDirectPairwiseDebts(memberMap, expenses, settlements, currentUserId)
     }
 
     fun calculateMemberNetBalances(
@@ -133,7 +137,8 @@ object DebtSimplifier {
     private fun calculateDirectPairwiseDebts(
         memberMap: Map<String, GroupMember>,
         expenses: List<ExpenseItem>,
-        settlements: List<SettlementRecord>
+        settlements: List<SettlementRecord>,
+        currentUserId: String
     ): List<SuggestedSettlement> {
         val pairwise = mutableMapOf<Pair<String, String>, Long>()
 
@@ -172,6 +177,6 @@ object DebtSimplifier {
             }
         }
 
-        return result.sortedByDescending { it.involvesCurrentUser }
+        return result.sortedByDescending { it.involvesUser(currentUserId) }
     }
 }

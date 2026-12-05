@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,11 +42,12 @@ import com.example.ui.theme.HisaabMonoTextStyles
 @Composable
 fun GroupBalancesTabContent(
     group: HisaabGroup,
+    currentUserId: String,
     memberNetBalances: List<MemberNetBalance>,
     suggestedSettlements: List<SuggestedSettlement>,
     onToggleSimplifyDebts: (Boolean) -> Unit,
     onOpenSettleUp: (fromId: String?, toId: String?, amount: Long?) -> Unit,
-    onSendReminder: (memberName: String, amount: Long) -> Unit
+    onSendReminder: (targetMemberId: String, memberName: String, amount: Long) -> Unit
 ) {
     val context = LocalContext.current
 
@@ -120,8 +124,8 @@ fun GroupBalancesTabContent(
                 suggestedSettlements,
                 key = { "${it.fromMember.id}_${it.toMember.id}_${it.amount}" }
             ) { settlement ->
-                val isYouPayer = settlement.fromMember.id == "m_aarav"
-                val isYouReceiver = settlement.toMember.id == "m_aarav"
+                val isYouPayer = settlement.fromMember.id == currentUserId
+                val isYouReceiver = settlement.toMember.id == currentUserId
                 val isThirdParty = !isYouPayer && !isYouReceiver
 
                 HisaabCard(modifier = Modifier.fillMaxWidth()) {
@@ -202,15 +206,21 @@ fun GroupBalancesTabContent(
                                         )
                                     ) {
                                         Text(
-                                            text = "Settle ${DebtSimplifier.formatRupees(settlement.amount)} via UPI",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                            text = if (settlement.toMember.hasValidUpi) {
+                                                "Settle ${DebtSimplifier.formatRupees(settlement.amount)} via UPI"
+                                            } else {
+                                                "Settle ${DebtSimplifier.formatRupees(settlement.amount)}"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
                                 isYouReceiver && settlement.fromMember.isPlaceholder -> {
                                     OutlinedButton(
                                         onClick = {
-                                            val msg = "Hi ${settlement.fromMember.name}, humara '${group.name}' ka hisaab ${DebtSimplifier.formatRupees(settlement.amount)} baaki hai. Pay via UPI to aarav@okicici — Hisaab kitaab, bina jhagde ke!"
+                                            val msg = "Hi ${settlement.fromMember.name}, humara '${group.name}' ka hisaab ${DebtSimplifier.formatRupees(settlement.amount)} baaki hai. Join Hisaab with your +91 number to view & settle via UPI — Hisaab kitaab, bina jhagde ke!"
                                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                                 type = "text/plain"
                                                 putExtra(Intent.EXTRA_TEXT, msg)
@@ -226,13 +236,22 @@ fun GroupBalancesTabContent(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("WhatsApp", style = MaterialTheme.typography.labelMedium)
+                                        Text(
+                                            text = "WhatsApp",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
                                     }
                                 }
                                 isYouReceiver -> {
                                     OutlinedButton(
                                         onClick = {
-                                            onSendReminder(settlement.fromMember.name, settlement.amount)
+                                            onSendReminder(
+                                                settlement.fromMember.id,
+                                                settlement.fromMember.name,
+                                                settlement.amount
+                                            )
                                         },
                                         modifier = Modifier.height(40.dp),
                                         shape = RoundedCornerShape(8.dp)
@@ -243,7 +262,12 @@ fun GroupBalancesTabContent(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Remind", style = MaterialTheme.typography.labelMedium)
+                                        Text(
+                                            text = "Remind",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
                                     }
                                 }
                                 isThirdParty -> {
@@ -256,7 +280,9 @@ fun GroupBalancesTabContent(
                                         Text(
                                             text = "3rd party",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -274,7 +300,9 @@ fun GroupBalancesTabContent(
                                 Text(
                                     text = "Record payment →",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -314,7 +342,7 @@ fun GroupBalancesTabContent(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = item.member.name,
+                                        text = if (item.member.id == currentUserId) "${item.member.name} (You)" else item.member.name,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -352,12 +380,57 @@ fun GroupBalancesTabContent(
     }
 }
 
+private enum class UpiResultStatus {
+    SUCCESS,
+    FAILURE,
+    AMBIGUOUS
+}
+
+private fun parseUpiActivityResponse(data: Intent?, resultCode: Int): Pair<UpiResultStatus, String?> {
+    val rawResponse = data?.getStringExtra("response")
+        ?: data?.getStringExtra("Status")
+        ?: data?.getStringExtra("status")
+        ?: ""
+
+    if (rawResponse.isBlank()) {
+        return UpiResultStatus.AMBIGUOUS to null
+    }
+
+    var statusValue = ""
+    var txnRef: String? = null
+    rawResponse.split("&").forEach { pair ->
+        val kv = pair.split("=")
+        if (kv.size == 2) {
+            val k = kv[0].trim().lowercase()
+            val v = kv[1].trim()
+            if (k == "status") statusValue = v.uppercase()
+            if (k == "txnid" || k == "txnref" || k == "approvalrefno") {
+                if (v.isNotBlank()) txnRef = v
+            }
+        }
+    }
+
+    return when {
+        statusValue == "SUCCESS" || rawResponse.equals("SUCCESS", ignoreCase = true) -> {
+            UpiResultStatus.SUCCESS to txnRef
+        }
+        statusValue == "FAILURE" || statusValue == "FAILED" || rawResponse.equals("FAILURE", ignoreCase = true) -> {
+            UpiResultStatus.FAILURE to txnRef
+        }
+        resultCode == Activity.RESULT_OK && statusValue.isEmpty() -> {
+            UpiResultStatus.AMBIGUOUS to txnRef
+        }
+        else -> UpiResultStatus.AMBIGUOUS to txnRef
+    }
+}
+
 /**
- * Screen 13: Settle Up (UPI Payment & Manual Record)
+ * Screen 13: Settle Up (Real UPI Intent with Return Confirmation & Separate Cash Payment)
  */
 @Composable
 fun SettleUpScreen(
     groups: List<HisaabGroup>,
+    currentUserId: String,
     initialGroupId: String,
     initialFromMemberId: String?,
     initialToMemberId: String?,
@@ -370,7 +443,8 @@ fun SettleUpScreen(
         toMemberId: String,
         amount: Long,
         method: String,
-        note: String
+        note: String,
+        upiTransactionRef: String?
     ) -> HisaabSettlement,
     onShowMessage: (String) -> Unit
 ) {
@@ -378,32 +452,70 @@ fun SettleUpScreen(
 
     var selectedGroupId by remember { mutableStateOf(initialGroupId) }
     val currentGroup = groups.find { it.id == selectedGroupId } ?: groups.first()
+    val members = currentGroup.parsedMembers()
 
     var fromMemberId by remember(currentGroup) {
-        mutableStateOf(initialFromMemberId ?: "m_aarav")
+        mutableStateOf(
+            initialFromMemberId
+                ?: members.firstOrNull { it.id == currentUserId }?.id
+                ?: members.firstOrNull()?.id
+                ?: currentUserId
+        )
     }
     var toMemberId by remember(currentGroup) {
         mutableStateOf(
             initialToMemberId
-                ?: currentGroup.members.firstOrNull { it.id != fromMemberId }?.id
-                ?: "m_priya"
+                ?: members.firstOrNull { it.id != fromMemberId }?.id
+                ?: fromMemberId
         )
     }
     var amountInput by remember {
-        mutableStateOf((initialAmount ?: 820L).toString())
+        mutableStateOf((initialAmount ?: 500L).toString())
     }
-    var selectedMethod by remember { mutableStateOf("UPI") }
-    var note by remember { mutableStateOf("WiFi & Utilities Hisaab Settlement") }
+    var note by remember { mutableStateOf("Hisaab Group Settlement") }
 
     var showGroupDialog by remember { mutableStateOf(false) }
     var showFromDialog by remember { mutableStateOf(false) }
     var showToDialog by remember { mutableStateOf(false) }
+    var showAmbiguousUpiConfirmationDialog by remember { mutableStateOf(false) }
+    var pendingUpiTxnRef by remember { mutableStateOf<String?>(null) }
 
-    val fromMember = currentGroup.members.find { it.id == fromMemberId } ?: currentGroup.members.first()
-    val toMember = currentGroup.members.find { it.id == toMemberId }
-        ?: currentGroup.members.lastOrNull()
+    val fromMember = members.find { it.id == fromMemberId }
+        ?: members.firstOrNull()
+        ?: GroupMember(id = currentUserId, name = "You")
+    val toMember = members.find { it.id == toMemberId }
+        ?: members.lastOrNull()
         ?: fromMember
     val numericAmount = amountInput.toLongOrNull() ?: 0L
+    val canPayViaUpi = toMember.hasValidUpi && numericAmount > 0L
+
+    // Real Android UPI Intent ActivityResultLauncher — only marks settled after return
+    val upiPaymentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { activityResult ->
+        val (status, returnedTxnRef) = parseUpiActivityResponse(activityResult.data, activityResult.resultCode)
+        when (status) {
+            UpiResultStatus.SUCCESS -> {
+                val recorded = onRecordSettlement(
+                    currentGroup.id,
+                    fromMember.id,
+                    toMember.id,
+                    numericAmount,
+                    "UPI",
+                    note,
+                    returnedTxnRef
+                )
+                onSettlementRecorded(recorded)
+            }
+            UpiResultStatus.FAILURE -> {
+                onShowMessage("UPI payment was cancelled or failed in the UPI app.")
+            }
+            UpiResultStatus.AMBIGUOUS -> {
+                pendingUpiTxnRef = returnedTxnRef
+                showAmbiguousUpiConfirmationDialog = true
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -447,7 +559,7 @@ fun SettleUpScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = if (fromMember.id == "m_aarav") "You (Payer)" else fromMember.name,
+                            text = if (fromMember.id == currentUserId) "You (Payer)" else fromMember.name,
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
@@ -472,7 +584,7 @@ fun SettleUpScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = selectedMethod,
+                            text = if (toMember.hasValidUpi) "UPI / CASH" else "CASH ONLY",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -485,17 +597,18 @@ fun SettleUpScreen(
                         MemberAvatar(
                             initials = toMember.avatarInitials,
                             size = 48.dp,
+                            isPlaceholder = toMember.isPlaceholder,
                             accentIndex = 1
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = if (toMember.id == "m_aarav") "You (Recipient)" else toMember.name,
+                            text = if (toMember.id == currentUserId) "You (Recipient)" else toMember.name,
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = toMember.upiId.ifBlank { "Cash / Manual" },
+                            text = if (toMember.hasValidUpi) toMember.upiId else "No UPI ID yet",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FiraCodeFontFamily),
-                            color = MaterialTheme.colorScheme.secondary
+                            color = if (toMember.hasValidUpi) MaterialTheme.colorScheme.secondary else HisaabColors.warning
                         )
                     }
                 }
@@ -557,55 +670,6 @@ fun SettleUpScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         shape = RoundedCornerShape(8.dp)
                     )
-                }
-            }
-
-            HisaabCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "PAYMENT METHOD",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf("UPI", "Cash", "Other").forEach { method ->
-                            val isSelected = selectedMethod == method
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(
-                                        if (isSelected) MaterialTheme.colorScheme.secondary
-                                        else HisaabColors.surfaceContainerLow
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isSelected) MaterialTheme.colorScheme.secondary
-                                        else MaterialTheme.colorScheme.outlineVariant,
-                                        shape = RoundedCornerShape(999.dp)
-                                    )
-                                    .clickable { selectedMethod = method }
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = method,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = if (isSelected) MaterialTheme.colorScheme.onSecondary
-                                    else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
 
                     OutlinedTextField(
                         value = note,
@@ -613,40 +677,62 @@ fun SettleUpScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settle_note_input"),
-                        label = { Text("Optional Note") },
+                        label = { Text("Payment Note (included in UPI remarks)") },
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp)
                     )
                 }
             }
 
+            if (!toMember.hasValidUpi) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(HisaabColors.warningContainer)
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = if (toMember.isPlaceholder) {
+                            "${toMember.name} is not registered on Hisaab yet (no UPI ID). Pay via UPI will automatically unlock once they sign in with ${formatIndianPhoneDisplay(toMember.phone)} and add their UPI ID. You can still record a Cash payment below."
+                        } else {
+                            "${toMember.name} has not added a valid UPI ID (containing '@') in their profile yet. You can record a Cash payment below."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HisaabColors.warning
+                    )
+                }
+            }
+
+            // Real UPI Intent Button (enabled ONLY when recipient has a valid upiId containing '@')
             Button(
                 onClick = {
                     if (numericAmount <= 0L) {
                         onShowMessage("Enter an amount greater than ₹0")
                         return@Button
                     }
-                    val upiId = toMember.upiId.ifBlank { "priya@okaxis" }
-                    val upiUri = Uri.parse(
-                        "upi://pay?pa=$upiId&pn=${Uri.encode(toMember.name)}&am=$numericAmount&cu=INR&tn=${Uri.encode(note)}"
-                    )
-                    val upiIntent = Intent(Intent.ACTION_VIEW, upiUri)
-                    if (upiIntent.resolveActivity(context.packageManager) != null) {
-                        try {
-                            context.startActivity(Intent.createChooser(upiIntent, "Pay via UPI app"))
-                        } catch (_: Exception) {
-                        }
+                    if (!toMember.hasValidUpi) {
+                        onShowMessage("Recipient does not have a valid UPI ID containing '@'")
+                        return@Button
                     }
-                    val recorded = onRecordSettlement(
-                        currentGroup.id,
-                        fromMember.id,
-                        toMember.id,
-                        numericAmount,
-                        "UPI",
-                        note
-                    )
-                    onSettlementRecorded(recorded)
+                    val upiUri = Uri.parse("upi://pay").buildUpon()
+                        .appendQueryParameter("pa", toMember.upiId.trim())
+                        .appendQueryParameter("pn", toMember.name.trim())
+                        .appendQueryParameter("am", numericAmount.toString())
+                        .appendQueryParameter("cu", "INR")
+                        .appendQueryParameter("tn", note.trim().ifBlank { "Hisaab Settlement" })
+                        .build()
+
+                    val upiIntent = Intent(Intent.ACTION_VIEW, upiUri)
+                    try {
+                        upiPaymentLauncher.launch(upiIntent)
+                    } catch (_: Exception) {
+                        // If no UPI app is installed on the device/emulator, prompt the user upon return
+                        pendingUpiTxnRef = null
+                        showAmbiguousUpiConfirmationDialog = true
+                    }
                 },
+                enabled = canPayViaUpi,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
@@ -660,11 +746,18 @@ fun SettleUpScreen(
                 Icon(imageVector = Icons.Default.QrCodeScanner, contentDescription = "UPI")
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Pay ${DebtSimplifier.formatRupees(numericAmount)} via UPI (GPay / PhonePe)",
-                    style = MaterialTheme.typography.titleSmall
+                    text = if (toMember.hasValidUpi) {
+                        "Pay ${DebtSimplifier.formatRupees(numericAmount)} via UPI (${toMember.upiId})"
+                    } else {
+                        "Pay via UPI (Requires recipient UPI ID)"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
 
+            // Separate Record Cash Payment Button
             OutlinedButton(
                 onClick = {
                     if (numericAmount <= 0L) {
@@ -676,26 +769,91 @@ fun SettleUpScreen(
                         fromMember.id,
                         toMember.id,
                         numericAmount,
-                        selectedMethod,
-                        note
+                        "CASH",
+                        note,
+                        null
                     )
                     onSettlementRecorded(recorded)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
-                    .testTag("record_manual_payment_button"),
+                    .testTag("record_cash_payment_button"),
                 shape = RoundedCornerShape(8.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
-                Icon(imageVector = Icons.Default.CheckCircleOutline, contentDescription = "Record")
+                Icon(imageVector = Icons.Default.CheckCircleOutline, contentDescription = "Record Cash")
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Record payment manually ($selectedMethod)",
-                    style = MaterialTheme.typography.titleSmall
+                    text = "Record Cash Payment (${DebtSimplifier.formatRupees(numericAmount)})",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
+    }
+
+    // Confirmation Dialog when returning from external UPI app with ambiguous status
+    if (showAmbiguousUpiConfirmationDialog) {
+        AlertDialog(
+            onDismissRequest = { showAmbiguousUpiConfirmationDialog = false },
+            title = {
+                Text("Confirm UPI Payment")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Did your UPI payment of ${DebtSimplifier.formatRupees(numericAmount)} to ${toMember.name} (${toMember.upiId}) succeed?"
+                    )
+                    OutlinedTextField(
+                        value = pendingUpiTxnRef ?: "",
+                        onValueChange = { pendingUpiTxnRef = it.take(40) },
+                        label = { Text("UPI Transaction ID / UTR (Optional)") },
+                        placeholder = { Text("e.g. 409283746512") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showAmbiguousUpiConfirmationDialog = false
+                        val recorded = onRecordSettlement(
+                            currentGroup.id,
+                            fromMember.id,
+                            toMember.id,
+                            numericAmount,
+                            "UPI",
+                            note,
+                            pendingUpiTxnRef
+                        )
+                        onSettlementRecorded(recorded)
+                    }
+                ) {
+                    Text(
+                        text = "Yes, Mark Settled",
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showAmbiguousUpiConfirmationDialog = false
+                        onShowMessage("Settlement not recorded.")
+                    }
+                ) {
+                    Text(
+                        text = "No, Not Paid",
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        )
     }
 
     if (showGroupDialog) {
@@ -735,7 +893,7 @@ fun SettleUpScreen(
             title = { Text("Select Payer (From)") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    currentGroup.members.forEach { m ->
+                    members.forEach { m ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -766,7 +924,7 @@ fun SettleUpScreen(
             title = { Text("Select Recipient (To)") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    currentGroup.members.forEach { m ->
+                    members.forEach { m ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -777,7 +935,10 @@ fun SettleUpScreen(
                                 .padding(10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(m.name, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = if (m.hasValidUpi) "${m.name} (${m.upiId})" else "${m.name} (Cash only)",
+                                style = MaterialTheme.typography.titleSmall
+                            )
                             if (m.id == toMemberId) {
                                 Icon(Icons.Default.Check, contentDescription = "Selected")
                             }
@@ -874,16 +1035,15 @@ fun PaymentReceiptScreen(
                 ReceiptRow(label = "Paid By", value = settlement.fromMemberName)
                 ReceiptRow(
                     label = "Paid To",
-                    value = "${settlement.toMemberName} (${settlement.toUpiId})"
+                    value = if (settlement.toUpiId.isNotBlank()) "${settlement.toMemberName} (${settlement.toUpiId})" else settlement.toMemberName
                 )
                 ReceiptRow(label = "Group", value = settlement.groupName)
                 ReceiptRow(
-                    label = "UPI Transaction ID",
+                    label = "Reference ID",
                     value = settlement.upiTxId,
                     isMono = true
                 )
                 ReceiptRow(label = "Date & Time", value = settlement.timestampLabel)
-                ReceiptRow(label = "Note", value = settlement.note)
             }
         }
 
@@ -893,7 +1053,7 @@ fun PaymentReceiptScreen(
         ) {
             Button(
                 onClick = {
-                    val receiptText = "Hisaab Receipt: Paid ${DebtSimplifier.formatRupees(settlement.amount)} to ${settlement.toMemberName} (${settlement.toUpiId}) in ${settlement.groupName}. Ref: ${settlement.upiTxId}"
+                    val receiptText = "Hisaab Receipt: Paid ${DebtSimplifier.formatRupees(settlement.amount)} to ${settlement.toMemberName} in ${settlement.groupName}. Ref: ${settlement.upiTxId}"
                     val sendIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, receiptText)
@@ -914,7 +1074,9 @@ fun PaymentReceiptScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Share receipt on WhatsApp",
-                    style = MaterialTheme.typography.titleSmall
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
 
@@ -928,7 +1090,9 @@ fun PaymentReceiptScreen(
             ) {
                 Text(
                     text = "Back to group",
-                    style = MaterialTheme.typography.titleSmall
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -987,6 +1151,7 @@ fun GroupSettingsScreen(
     var simplifyDebts by remember(group.simplifyDebts) { mutableStateOf(group.simplifyDebts) }
 
     val icons = listOf("flight_takeoff", "home", "local_cafe", "celebration", "directions_car")
+    val members = group.parsedMembers()
 
     Column(
         modifier = Modifier
@@ -1093,7 +1258,11 @@ fun GroupSettingsScreen(
                             .testTag("save_group_settings_button"),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("Save group changes")
+                        Text(
+                            text = "Save group changes",
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -1109,7 +1278,7 @@ fun GroupSettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "MEMBERS & ROLES (${group.members.size})",
+                            text = "MEMBERS & ROLES (${members.size})",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1121,7 +1290,7 @@ fun GroupSettingsScreen(
                         )
                     }
 
-                    group.members.forEachIndexed { idx, member ->
+                    members.forEachIndexed { idx, member ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1143,9 +1312,10 @@ fun GroupSettingsScreen(
                                         text = member.name,
                                         style = MaterialTheme.typography.titleSmall
                                     )
+                                    val phoneDisplay = formatIndianPhoneDisplay(member.phone)
                                     Text(
-                                        text = if (member.isPlaceholder) "Placeholder • Not on app yet"
-                                        else "${member.role} • ${member.upiId.ifBlank { member.phone }}",
+                                        text = if (member.isPlaceholder) "Placeholder • Auto-links $phoneDisplay"
+                                        else "${member.role} • ${member.upiId.ifBlank { phoneDisplay }}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (member.isPlaceholder) HisaabColors.warning
                                         else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1162,7 +1332,9 @@ fun GroupSettingsScreen(
                                 Text(
                                     text = member.role,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -1198,7 +1370,11 @@ fun GroupSettingsScreen(
                     ) {
                         Icon(imageVector = Icons.Default.Download, contentDescription = "Export")
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Export Hisaab (PDF / CSV)")
+                        Text(
+                            text = "Export Hisaab (PDF / CSV)",
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
 
                     OutlinedButton(
@@ -1217,8 +1393,10 @@ fun GroupSettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Settle all & archive group",
-                            color = MaterialTheme.colorScheme.secondary
+                            text = "Settle all debts in group",
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
@@ -1239,7 +1417,9 @@ fun GroupSettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Leave group",
-                            color = HisaabColors.error
+                            color = HisaabColors.error,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 

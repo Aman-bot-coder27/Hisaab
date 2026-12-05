@@ -1,11 +1,6 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Global default-deny safety net
-    match /{document=**} {
-      allow read, write: if false;
-    }
 
     function isSignedIn() {
       return request.auth != null;
@@ -15,227 +10,225 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    function userPlaceholderToken() {
+      let profile = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return profile != null && profile.data.phone is string
+        ? "placeholder_" + profile.data.phone
+        : "";
     }
 
-    function incoming() {
-      return request.resource.data;
-    }
-
-    function existing() {
-      return resource.data;
+    function isMemberOrPlaceholder(memberIds) {
+      return isSignedIn() &&
+        memberIds is list &&
+        (request.auth.uid in memberIds || userPlaceholderToken() in memberIds);
     }
 
     function isValidUserProfile(data) {
-      return data.userId is string && data.userId == request.auth.uid &&
-             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
-             data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 30 &&
-             data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 80 &&
-             data.language is string && data.language.size() >= 1 && data.language.size() <= 40 &&
-             data.themeMode is string && (data.themeMode == 'LIGHT' || data.themeMode == 'DARK' || data.themeMode == 'SYSTEM') &&
-             data.notifyNewExpense is bool &&
-             data.notifyReminders is bool &&
-             data.createdAt is timestamp && data.createdAt <= request.time &&
-             data.updatedAt is timestamp && data.updatedAt <= request.time;
+      return data.keys().hasAll(['id', 'name', 'phone', 'upiId', 'language', 'darkMode', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'phone', 'upiId', 'language', 'darkMode', 'updatedAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 80 &&
+        data.phone is string && data.phone.size() >= 0 && data.phone.size() <= 24 &&
+        data.upiId is string && data.upiId.size() <= 80 &&
+        data.language is string && data.language in ['English', 'Hinglish', 'Hindi'] &&
+        data.darkMode is bool &&
+        data.updatedAt is int && data.updatedAt >= 0;
     }
 
-    function isValidHisaabGroup(data) {
-      return data.userId is string && data.userId == request.auth.uid &&
-             data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
-             data.type is string && (data.type == 'Trip' || data.type == 'Flat' || data.type == 'Office' || data.type == 'Other') &&
-             data.iconName is string && data.iconName.size() >= 1 && data.iconName.size() <= 40 &&
-             data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10 &&
-             data.simplifyDebts is bool &&
-             data.archived is bool &&
-             data.lastActivityLabel is string && data.lastActivityLabel.size() <= 60 &&
-             data.membersJson is string && data.membersJson.size() >= 2 && data.membersJson.size() <= 20000 &&
-             data.createdAt is timestamp && data.createdAt <= request.time &&
-             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    function isValidGroup(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'category', 'emoji', 'inviteCode',
+          'simplifyDebts', 'defaultSplitType', 'memberIds', 'membersJson', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'category', 'emoji', 'inviteCode',
+          'simplifyDebts', 'defaultSplitType', 'memberIds', 'membersJson', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 80 &&
+        data.category is string && data.category.size() > 0 && data.category.size() <= 40 &&
+        data.emoji is string && data.emoji.size() > 0 && data.emoji.size() <= 16 &&
+        data.inviteCode is string && data.inviteCode.size() > 0 && data.inviteCode.size() <= 32 &&
+        data.simplifyDebts is bool &&
+        data.defaultSplitType is string && data.defaultSplitType in ['EQUAL', 'EXACT', 'PERCENTAGE'] &&
+        data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 100 &&
+        data.membersJson is string && data.membersJson.size() >= 2 && data.membersJson.size() <= 60000 &&
+        data.createdAt is int && data.createdAt >= 0 &&
+        data.updatedAt is int && data.updatedAt >= 0;
     }
 
-    function isValidExpenseItem(data) {
-      return data.userId is string && data.userId == request.auth.uid &&
-             data.groupId is string && data.groupId.size() >= 1 && data.groupId.size() <= 128 &&
-             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
-             data.amount is int && data.amount >= 1 && data.amount <= 10000000 &&
-             data.category is string && (data.category == 'Food' || data.category == 'Travel' || data.category == 'Stay' || data.category == 'Shopping') &&
-             data.paidByMemberId is string && data.paidByMemberId.size() >= 1 && data.paidByMemberId.size() <= 128 &&
-             data.splitType is string && (data.splitType == 'Equally' || data.splitType == 'Exact' || data.splitType == 'Percent' || data.splitType == 'Shares') &&
-             data.splitsJson is string && data.splitsJson.size() >= 2 && data.splitsJson.size() <= 20000 &&
-             data.splitRawJson is string && data.splitRawJson.size() >= 2 && data.splitRawJson.size() <= 20000 &&
-             data.commentsJson is string && data.commentsJson.size() >= 2 && data.commentsJson.size() <= 40000 &&
-             data.dateGroupLabel is string && data.dateGroupLabel.size() <= 60 &&
-             data.timeLabel is string && data.timeLabel.size() <= 60 &&
-             data.addedByName is string && data.addedByName.size() <= 80 &&
-             data.createdAt is timestamp && data.createdAt <= request.time &&
-             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'groupId', 'groupName', 'title', 'amount', 'category',
+          'paidByMemberId', 'paidByName', 'splitType', 'memberIds', 'splitsJson', 'commentsJson', 'notes', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'groupId', 'groupName', 'title', 'amount', 'category',
+          'paidByMemberId', 'paidByName', 'splitType', 'memberIds', 'splitsJson', 'commentsJson', 'notes', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 &&
+        data.groupId is string && data.groupId.size() > 0 && data.groupId.size() <= 128 &&
+        data.groupName is string && data.groupName.size() > 0 && data.groupName.size() <= 80 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 120 &&
+        data.amount is int && data.amount > 0 && data.amount <= 100000000 &&
+        data.category is string && data.category.size() > 0 && data.category.size() <= 40 &&
+        data.paidByMemberId is string && data.paidByMemberId.size() > 0 && data.paidByMemberId.size() <= 128 &&
+        data.paidByName is string && data.paidByName.size() > 0 && data.paidByName.size() <= 80 &&
+        data.splitType is string && data.splitType in ['EQUAL', 'EXACT', 'PERCENTAGE'] &&
+        data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 100 &&
+        data.splitsJson is string && data.splitsJson.size() >= 2 && data.splitsJson.size() <= 60000 &&
+        data.commentsJson is string && data.commentsJson.size() >= 2 && data.commentsJson.size() <= 60000 &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        data.createdAt is int && data.createdAt >= 0;
     }
 
-    function isValidSettlementRecord(data) {
-      return data.userId is string && data.userId == request.auth.uid &&
-             data.groupId is string && data.groupId.size() >= 1 && data.groupId.size() <= 128 &&
-             data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 80 &&
-             data.fromMemberId is string && data.fromMemberId.size() >= 1 && data.fromMemberId.size() <= 128 &&
-             data.fromMemberName is string && data.fromMemberName.size() >= 1 && data.fromMemberName.size() <= 80 &&
-             data.toMemberId is string && data.toMemberId.size() >= 1 && data.toMemberId.size() <= 128 &&
-             data.toMemberName is string && data.toMemberName.size() >= 1 && data.toMemberName.size() <= 80 &&
-             data.amount is int && data.amount >= 1 && data.amount <= 10000000 &&
-             data.method is string && (data.method == 'UPI' || data.method == 'Cash' || data.method == 'Other') &&
-             data.note is string && data.note.size() <= 200 &&
-             data.upiTxnId is string && data.upiTxnId.size() >= 1 && data.upiTxnId.size() <= 60 &&
-             data.dateTimeLabel is string && data.dateTimeLabel.size() <= 60 &&
-             data.createdAt is timestamp && data.createdAt <= request.time &&
-             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    function isValidSettlement(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'groupId', 'groupName', 'fromMemberId', 'fromMemberName',
+          'toMemberId', 'toMemberName', 'toUpiId', 'amount', 'method', 'referenceId', 'memberIds', 'settledAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'groupId', 'groupName', 'fromMemberId', 'fromMemberName',
+          'toMemberId', 'toMemberName', 'toUpiId', 'amount', 'method', 'referenceId', 'memberIds', 'settledAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 &&
+        data.groupId is string && data.groupId.size() > 0 && data.groupId.size() <= 128 &&
+        data.groupName is string && data.groupName.size() > 0 && data.groupName.size() <= 80 &&
+        data.fromMemberId is string && data.fromMemberId.size() > 0 && data.fromMemberId.size() <= 128 &&
+        data.fromMemberName is string && data.fromMemberName.size() > 0 && data.fromMemberName.size() <= 80 &&
+        data.toMemberId is string && data.toMemberId.size() > 0 && data.toMemberId.size() <= 128 &&
+        data.toMemberName is string && data.toMemberName.size() > 0 && data.toMemberName.size() <= 80 &&
+        data.toUpiId is string && data.toUpiId.size() <= 80 &&
+        data.amount is int && data.amount > 0 && data.amount <= 100000000 &&
+        data.method is string && data.method in ['UPI', 'CASH'] &&
+        data.referenceId is string && data.referenceId.size() > 0 && data.referenceId.size() <= 80 &&
+        data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 100 &&
+        data.settledAt is int && data.settledAt >= 0;
     }
 
-    function isValidActivityEvent(data) {
-      return data.userId is string && data.userId == request.auth.uid &&
-             data.groupId is string && data.groupId.size() >= 1 && data.groupId.size() <= 128 &&
-             data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 80 &&
-             data.eventType is string && (data.eventType == 'EXPENSE_ADDED' || data.eventType == 'SETTLEMENT' || data.eventType == 'EXPENSE_DELETED') &&
-             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
-             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
-             data.amount is int && data.amount >= 0 && data.amount <= 10000000 &&
-             data.targetId is string && data.targetId.size() <= 128 &&
-             data.timeLabel is string && data.timeLabel.size() <= 60 &&
-             data.createdAt is timestamp && data.createdAt <= request.time &&
-             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    function isValidActivity(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'type', 'title', 'subtitle', 'amount',
+          'isPositive', 'groupId', 'expenseId', 'memberIds', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'type', 'title', 'subtitle', 'amount',
+          'isPositive', 'groupId', 'expenseId', 'memberIds', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 &&
+        data.type is string && data.type in ['EXPENSE', 'SETTLEMENT', 'GROUP', 'COMMENT'] &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 160 &&
+        data.subtitle is string && data.subtitle.size() <= 240 &&
+        data.amount is int && data.amount >= 0 && data.amount <= 100000000 &&
+        data.isPositive is bool &&
+        data.groupId is string && data.groupId.size() <= 128 &&
+        data.expenseId is string && data.expenseId.size() <= 128 &&
+        data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 100 &&
+        data.createdAt is int && data.createdAt >= 0;
     }
 
-    function isValidAppNotification(data) {
-      return data.userId is string && data.userId == request.auth.uid &&
-             data.notifType is string && (data.notifType == 'REMINDER' || data.notifType == 'COMMENT' || data.notifType == 'EXPENSE' || data.notifType == 'SETTLEMENT') &&
-             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
-             data.message is string && data.message.size() >= 1 && data.message.size() <= 300 &&
-             data.amount is int && data.amount >= 0 && data.amount <= 10000000 &&
-             data.groupId is string && data.groupId.size() <= 128 &&
-             data.groupName is string && data.groupName.size() <= 80 &&
-             data.targetId is string && data.targetId.size() <= 128 &&
-             data.timeLabel is string && data.timeLabel.size() <= 60 &&
-             data.unread is bool &&
-             data.createdAt is timestamp && data.createdAt <= request.time &&
-             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'senderId', 'type', 'title', 'body', 'groupId', 'amount', 'isRead', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'senderId', 'type', 'title', 'body', 'groupId', 'amount', 'isRead', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 &&
+        data.senderId is string && data.senderId.size() > 0 && data.senderId.size() <= 128 &&
+        data.type is string && data.type in ['REMINDER', 'EXPENSE', 'SETTLEMENT', 'INVITE'] &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() > 0 && data.body.size() <= 300 &&
+        data.groupId is string && data.groupId.size() <= 128 &&
+        data.amount is int && data.amount >= 0 && data.amount <= 100000000 &&
+        data.isRead is bool &&
+        data.createdAt is int && data.createdAt >= 0;
     }
 
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId);
-      allow list: if isOwner(userId);
+      allow read: if isSignedIn();
+      allow create, update: if isOwner(userId) &&
+        isValidUserProfile(request.resource.data) &&
+        request.resource.data.id == userId;
+      allow delete: if isOwner(userId);
+    }
 
-      allow create: if isOwner(userId) &&
-                       isValidId(userId) &&
-                       incoming().keys().hasAll(['userId', 'name', 'phone', 'upiId', 'language', 'themeMode', 'notifyNewExpense', 'notifyReminders', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'name', 'phone', 'upiId', 'language', 'themeMode', 'notifyNewExpense', 'notifyReminders', 'createdAt', 'updatedAt']) &&
-                       isValidUserProfile(incoming());
+    match /groups/{groupId} {
+      allow read: if isMemberOrPlaceholder(resource.data.memberIds);
+      allow create: if isSignedIn() &&
+        isValidGroup(request.resource.data) &&
+        request.resource.data.id == groupId &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.auth.uid in request.resource.data.memberIds;
+      allow update: if isSignedIn() &&
+        isMemberOrPlaceholder(resource.data.memberIds) &&
+        isValidGroup(request.resource.data) &&
+        request.resource.data.id == groupId &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.auth.uid in request.resource.data.memberIds;
+      allow delete: if isSignedIn() && isMemberOrPlaceholder(resource.data.memberIds);
+    }
 
-      allow update: if isOwner(userId) &&
-                       isValidId(userId) &&
-                       isValidUserProfile(incoming()) &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'upiId', 'language', 'themeMode', 'notifyNewExpense', 'notifyReminders', 'updatedAt']);
+    match /expenses/{expenseId} {
+      allow read: if isMemberOrPlaceholder(resource.data.memberIds);
+      allow create: if isSignedIn() &&
+        isValidExpense(request.resource.data) &&
+        request.resource.data.id == expenseId &&
+        request.auth.uid in request.resource.data.memberIds;
+      allow update: if isSignedIn() &&
+        isMemberOrPlaceholder(resource.data.memberIds) &&
+        isValidExpense(request.resource.data) &&
+        request.resource.data.id == expenseId &&
+        request.auth.uid in request.resource.data.memberIds;
+      allow delete: if isSignedIn() && isMemberOrPlaceholder(resource.data.memberIds);
+    }
 
-      allow delete: if isOwner(userId) && isValidId(userId);
+    match /settlements/{settlementId} {
+      allow read: if isMemberOrPlaceholder(resource.data.memberIds);
+      allow create: if isSignedIn() &&
+        isValidSettlement(request.resource.data) &&
+        request.resource.data.id == settlementId &&
+        request.auth.uid in request.resource.data.memberIds;
+      allow update: if isSignedIn() &&
+        isMemberOrPlaceholder(resource.data.memberIds) &&
+        isValidSettlement(request.resource.data) &&
+        request.resource.data.id == settlementId &&
+        request.auth.uid in request.resource.data.memberIds;
+      allow delete: if isSignedIn() && isMemberOrPlaceholder(resource.data.memberIds);
+    }
 
-      match /groups/{groupId} {
-        allow get: if isOwner(userId) && isValidId(groupId);
-        allow list: if isOwner(userId);
+    match /activities/{activityId} {
+      allow read: if isMemberOrPlaceholder(resource.data.memberIds);
+      allow create: if isSignedIn() &&
+        isValidActivity(request.resource.data) &&
+        request.resource.data.id == activityId &&
+        request.auth.uid in request.resource.data.memberIds;
+      allow update: if isSignedIn() &&
+        isMemberOrPlaceholder(resource.data.memberIds) &&
+        isValidActivity(request.resource.data) &&
+        request.resource.data.id == activityId &&
+        request.auth.uid in request.resource.data.memberIds;
+      allow delete: if isSignedIn() && isMemberOrPlaceholder(resource.data.memberIds);
+    }
 
-        allow create: if isOwner(userId) &&
-                         isValidId(groupId) &&
-                         incoming().keys().hasAll(['userId', 'name', 'type', 'iconName', 'currency', 'simplifyDebts', 'archived', 'lastActivityLabel', 'membersJson', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'name', 'type', 'iconName', 'currency', 'simplifyDebts', 'archived', 'lastActivityLabel', 'membersJson', 'createdAt', 'updatedAt']) &&
-                         isValidHisaabGroup(incoming());
-
-        allow update: if isOwner(userId) &&
-                         isValidId(groupId) &&
-                         isValidHisaabGroup(incoming()) &&
-                         incoming().userId == existing().userId &&
-                         incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'iconName', 'simplifyDebts', 'archived', 'lastActivityLabel', 'membersJson', 'updatedAt']);
-
-        allow delete: if isOwner(userId) && isValidId(groupId);
-      }
-
-      match /expenses/{expenseId} {
-        allow get: if isOwner(userId) && isValidId(expenseId);
-        allow list: if isOwner(userId);
-
-        allow create: if isOwner(userId) &&
-                         isValidId(expenseId) &&
-                         incoming().keys().hasAll(['userId', 'groupId', 'title', 'amount', 'category', 'paidByMemberId', 'splitType', 'splitsJson', 'splitRawJson', 'commentsJson', 'dateGroupLabel', 'timeLabel', 'addedByName', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'groupId', 'title', 'amount', 'category', 'paidByMemberId', 'splitType', 'splitsJson', 'splitRawJson', 'commentsJson', 'dateGroupLabel', 'timeLabel', 'addedByName', 'createdAt', 'updatedAt']) &&
-                         isValidExpenseItem(incoming());
-
-        allow update: if isOwner(userId) &&
-                         isValidId(expenseId) &&
-                         isValidExpenseItem(incoming()) &&
-                         incoming().userId == existing().userId &&
-                         incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'amount', 'category', 'paidByMemberId', 'splitType', 'splitsJson', 'splitRawJson', 'commentsJson', 'dateGroupLabel', 'timeLabel', 'updatedAt']);
-
-        allow delete: if isOwner(userId) && isValidId(expenseId);
-      }
-
-      match /settlements/{settlementId} {
-        allow get: if isOwner(userId) && isValidId(settlementId);
-        allow list: if isOwner(userId);
-
-        allow create: if isOwner(userId) &&
-                         isValidId(settlementId) &&
-                         incoming().keys().hasAll(['userId', 'groupId', 'groupName', 'fromMemberId', 'fromMemberName', 'toMemberId', 'toMemberName', 'amount', 'method', 'note', 'upiTxnId', 'dateTimeLabel', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'groupId', 'groupName', 'fromMemberId', 'fromMemberName', 'toMemberId', 'toMemberName', 'amount', 'method', 'note', 'upiTxnId', 'dateTimeLabel', 'createdAt', 'updatedAt']) &&
-                         isValidSettlementRecord(incoming());
-
-        allow update: if isOwner(userId) &&
-                         isValidId(settlementId) &&
-                         isValidSettlementRecord(incoming()) &&
-                         incoming().userId == existing().userId &&
-                         incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedAt']);
-
-        allow delete: if isOwner(userId) && isValidId(settlementId);
-      }
-
-      match /activities/{activityId} {
-        allow get: if isOwner(userId) && isValidId(activityId);
-        allow list: if isOwner(userId);
-
-        allow create: if isOwner(userId) &&
-                         isValidId(activityId) &&
-                         incoming().keys().hasAll(['userId', 'groupId', 'groupName', 'eventType', 'actorName', 'title', 'amount', 'targetId', 'timeLabel', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'groupId', 'groupName', 'eventType', 'actorName', 'title', 'amount', 'targetId', 'timeLabel', 'createdAt', 'updatedAt']) &&
-                         isValidActivityEvent(incoming());
-
-        allow update: if isOwner(userId) &&
-                         isValidId(activityId) &&
-                         isValidActivityEvent(incoming()) &&
-                         incoming().userId == existing().userId &&
-                         incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'timeLabel', 'updatedAt']);
-
-        allow delete: if isOwner(userId) && isValidId(activityId);
-      }
-
-      match /notifications/{notificationId} {
-        allow get: if isOwner(userId) && isValidId(notificationId);
-        allow list: if isOwner(userId);
-
-        allow create: if isOwner(userId) &&
-                         isValidId(notificationId) &&
-                         incoming().keys().hasAll(['userId', 'notifType', 'actorName', 'message', 'amount', 'groupId', 'groupName', 'targetId', 'timeLabel', 'unread', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'notifType', 'actorName', 'message', 'amount', 'groupId', 'groupName', 'targetId', 'timeLabel', 'unread', 'createdAt', 'updatedAt']) &&
-                         isValidAppNotification(incoming());
-
-        allow update: if isOwner(userId) &&
-                         isValidId(notificationId) &&
-                         isValidAppNotification(incoming()) &&
-                         incoming().userId == existing().userId &&
-                         incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['unread', 'updatedAt']);
-
-        allow delete: if isOwner(userId) && isValidId(notificationId);
-      }
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() &&
+        (resource.data.ownerId == request.auth.uid || resource.data.senderId == request.auth.uid);
+      allow create: if isSignedIn() &&
+        isValidNotification(request.resource.data) &&
+        request.resource.data.id == notificationId &&
+        request.resource.data.senderId == request.auth.uid;
+      allow update: if isSignedIn() &&
+        resource.data.ownerId == request.auth.uid &&
+        isValidNotification(request.resource.data) &&
+        request.resource.data.id == notificationId;
+      allow delete: if isSignedIn() &&
+        (resource.data.ownerId == request.auth.uid || resource.data.senderId == request.auth.uid);
     }
   }
 }

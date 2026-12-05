@@ -41,6 +41,7 @@ import kotlin.math.roundToLong
 fun GroupDetailScreen(
     group: HisaabGroup,
     expenses: List<HisaabExpense>,
+    currentUserId: String,
     myNetBalance: Long,
     totalGroupSpend: Long,
     memberNetBalances: List<MemberNetBalance>,
@@ -56,7 +57,7 @@ fun GroupDetailScreen(
     onOpenExpenseDetail: (String) -> Unit,
     onOpenSettleUp: (fromId: String?, toId: String?, amount: Long?) -> Unit,
     onToggleSimplifyDebts: (Boolean) -> Unit,
-    onSendReminder: (memberName: String, amount: Long) -> Unit,
+    onSendReminder: (targetMemberId: String, memberName: String, amount: Long) -> Unit,
     onUndoDelete: () -> Unit
 ) {
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
@@ -267,6 +268,7 @@ fun GroupDetailScreen(
             if (selectedTab == 0) {
                 GroupExpensesTabContent(
                     expenses = expenses,
+                    currentUserId = currentUserId,
                     onOpenExpenseDetail = onOpenExpenseDetail,
                     onOpenAddExpense = onOpenAddExpense
                 )
@@ -274,6 +276,7 @@ fun GroupDetailScreen(
                 // Screen 12: Group Balances & Simplified Debts Tab
                 GroupBalancesTabContent(
                     group = group,
+                    currentUserId = currentUserId,
                     memberNetBalances = memberNetBalances,
                     suggestedSettlements = suggestedSettlements,
                     onToggleSimplifyDebts = onToggleSimplifyDebts,
@@ -315,7 +318,9 @@ fun GroupDetailScreen(
                     Text(
                         text = "Settle up",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.secondary
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
@@ -339,7 +344,9 @@ fun GroupDetailScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "+ Add expense",
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -350,6 +357,7 @@ fun GroupDetailScreen(
 @Composable
 private fun GroupExpensesTabContent(
     expenses: List<HisaabExpense>,
+    currentUserId: String,
     onOpenExpenseDetail: (String) -> Unit,
     onOpenAddExpense: () -> Unit
 ) {
@@ -399,8 +407,8 @@ private fun GroupExpensesTabContent(
                 )
             }
             items(dateExpenses, key = { it.id }) { expense ->
-                val myShare = expense.splits.find { it.memberId == "m_aarav" }?.amount ?: 0L
-                val myDelta = if (expense.paidById == "m_aarav") {
+                val myShare = expense.splits.find { it.memberId == currentUserId }?.amount ?: 0L
+                val myDelta = if (expense.paidById == currentUserId) {
                     expense.amount - myShare
                 } else {
                     -myShare
@@ -449,7 +457,7 @@ private fun GroupExpensesTabContent(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Paid by ${if (expense.paidById == "m_aarav") "You" else expense.paidByName} (${DebtSimplifier.formatRupees(expense.amount)}) • ${expense.splitType}",
+                                    text = "Paid by ${if (expense.paidById == currentUserId) "You" else expense.paidByName} (${DebtSimplifier.formatRupees(expense.amount)}) • ${expense.splitType}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -496,6 +504,7 @@ private fun GroupExpensesTabContent(
 @Composable
 fun AddOrEditExpenseScreen(
     group: HisaabGroup,
+    currentUserId: String,
     existingExpense: HisaabExpense? = null,
     smartDraft: SmartDraftExpense? = null,
     onBack: () -> Unit,
@@ -521,17 +530,17 @@ fun AddOrEditExpenseScreen(
         mutableStateOf(
             existingExpense?.amount?.toString()
                 ?: smartDraft?.amount?.toString()
-                ?: "1200"
+                ?: ""
         )
     }
     var selectedCategory by remember {
         mutableStateOf(existingExpense?.category ?: smartDraft?.category ?: "Food")
     }
     var selectedDateLabel by remember {
-        mutableStateOf(existingExpense?.dateLabel ?: "14 Mar 2026")
+        mutableStateOf(existingExpense?.dateLabel ?: "Today")
     }
     var paidById by remember {
-        mutableStateOf(existingExpense?.paidById ?: "m_aarav")
+        mutableStateOf(existingExpense?.paidById ?: currentUserId.ifBlank { group.members.firstOrNull()?.id ?: "" })
     }
     var splitType by remember {
         mutableStateOf(existingExpense?.splitType ?: smartDraft?.splitType ?: "Equally")
@@ -767,7 +776,7 @@ fun AddOrEditExpenseScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (paidById == "m_aarav") "You (Aarav)" else payerName,
+                                text = if (paidById == currentUserId) "You ($payerName)" else payerName,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -1480,6 +1489,8 @@ fun SplitOptionsScreen(
 fun ExpenseDetailScreen(
     expense: HisaabExpense,
     groupName: String,
+    currentUserId: String,
+    groupMembers: List<GroupMember> = emptyList(),
     onBack: () -> Unit,
     onEditExpense: () -> Unit,
     onDeleteExpense: () -> Unit,
@@ -1576,7 +1587,7 @@ fun ExpenseDetailScreen(
                     )
 
                     Text(
-                        text = "Paid by ${if (expense.paidById == "m_aarav") "You (${expense.paidByName})" else expense.paidByName}",
+                        text = "Paid by ${if (expense.paidById == currentUserId) "You (${expense.paidByName})" else expense.paidByName}",
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1597,6 +1608,8 @@ fun ExpenseDetailScreen(
 
                     expense.splits.forEachIndexed { idx, split ->
                         val isPayer = split.memberId == expense.paidById
+                        val resolvedMember = groupMembers.find { it.id == split.memberId }
+                        val resolvedName = resolvedMember?.name ?: split.memberName
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1604,14 +1617,15 @@ fun ExpenseDetailScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 MemberAvatar(
-                                    initials = DebtSimplifier.initialsFor(split.memberName),
+                                    initials = resolvedMember?.avatarInitials ?: DebtSimplifier.initialsFor(resolvedName),
                                     size = 32.dp,
+                                    isPlaceholder = resolvedMember?.isPlaceholder ?: false,
                                     accentIndex = idx
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = if (split.memberId == "m_aarav") "You (${split.memberName})" else split.memberName,
+                                        text = if (split.memberId == currentUserId) "You ($resolvedName)" else resolvedName,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )

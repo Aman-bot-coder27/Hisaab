@@ -4,8 +4,6 @@ import android.content.Context
 import com.example.R
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
@@ -16,6 +14,14 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+
+sealed interface AddMemberResult {
+    data class AddedRealUser(val member: GroupMember) : AddMemberResult
+    data class AddedPlaceholder(val member: GroupMember) : AddMemberResult
+    data class DuplicateMember(val message: String = "Yeh member pehle se group mein hai") : AddMemberResult
+    data class InvalidInput(val message: String) : AddMemberResult
+    data class Failure(val message: String) : AddMemberResult
+}
 
 class HisaabRepository(private val db: FirebaseFirestore) {
 
@@ -29,7 +35,7 @@ class HisaabRepository(private val db: FirebaseFirestore) {
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
-            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+            ?: throw IllegalStateException("User must be signed in before accessing Firestore.")
     }
 
     fun observeProfile(userId: String): Flow<UserProfile?> = flow {
@@ -41,7 +47,7 @@ class HisaabRepository(private val db: FirebaseFirestore) {
                 .snapshots()
                 .map { snap ->
                     if (snap.exists()) {
-                        snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        snap.toObject(UserProfile::class.java)
                     } else null
                 }
                 .catch { error ->
@@ -61,12 +67,14 @@ class HisaabRepository(private val db: FirebaseFirestore) {
     fun observeGroups(userId: String): Flow<List<HisaabGroup>> = flow {
         val uid = requireUserId()
         check(uid == userId) { "User mismatch" }
-        val path = "users/$uid/groups"
+        val path = "groups"
         emitAll(
-            db.collection("users").document(uid).collection("groups")
+            db.collection("groups")
+                .whereArrayContains("memberIds", uid)
                 .snapshots()
                 .map { snap ->
-                    snap.toObjects(HisaabGroup::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    snap.toObjects(HisaabGroup::class.java)
+                        .sortedByDescending { it.updatedAt }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -85,12 +93,14 @@ class HisaabRepository(private val db: FirebaseFirestore) {
     fun observeExpenses(userId: String): Flow<List<ExpenseItem>> = flow {
         val uid = requireUserId()
         check(uid == userId) { "User mismatch" }
-        val path = "users/$uid/expenses"
+        val path = "expenses"
         emitAll(
-            db.collection("users").document(uid).collection("expenses")
+            db.collection("expenses")
+                .whereArrayContains("memberIds", uid)
                 .snapshots()
                 .map { snap ->
-                    snap.toObjects(ExpenseItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    snap.toObjects(ExpenseItem::class.java)
+                        .sortedByDescending { it.createdAt }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -109,12 +119,14 @@ class HisaabRepository(private val db: FirebaseFirestore) {
     fun observeSettlements(userId: String): Flow<List<SettlementRecord>> = flow {
         val uid = requireUserId()
         check(uid == userId) { "User mismatch" }
-        val path = "users/$uid/settlements"
+        val path = "settlements"
         emitAll(
-            db.collection("users").document(uid).collection("settlements")
+            db.collection("settlements")
+                .whereArrayContains("memberIds", uid)
                 .snapshots()
                 .map { snap ->
-                    snap.toObjects(SettlementRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    snap.toObjects(SettlementRecord::class.java)
+                        .sortedByDescending { it.settledAt }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -133,12 +145,14 @@ class HisaabRepository(private val db: FirebaseFirestore) {
     fun observeActivities(userId: String): Flow<List<ActivityEvent>> = flow {
         val uid = requireUserId()
         check(uid == userId) { "User mismatch" }
-        val path = "users/$uid/activities"
+        val path = "activities"
         emitAll(
-            db.collection("users").document(uid).collection("activities")
+            db.collection("activities")
+                .whereArrayContains("memberIds", uid)
                 .snapshots()
                 .map { snap ->
-                    snap.toObjects(ActivityEvent::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    snap.toObjects(ActivityEvent::class.java)
+                        .sortedByDescending { it.createdAt }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -157,12 +171,14 @@ class HisaabRepository(private val db: FirebaseFirestore) {
     fun observeNotifications(userId: String): Flow<List<AppNotification>> = flow {
         val uid = requireUserId()
         check(uid == userId) { "User mismatch" }
-        val path = "users/$uid/notifications"
+        val path = "notifications"
         emitAll(
-            db.collection("users").document(uid).collection("notifications")
+            db.collection("notifications")
+                .whereEqualTo("ownerId", uid)
                 .snapshots()
                 .map { snap ->
-                    snap.toObjects(AppNotification::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    snap.toObjects(AppNotification::class.java)
+                        .sortedByDescending { it.createdAt }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -178,293 +194,377 @@ class HisaabRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    suspend fun seedInitialDataIfEmpty(): Result<Unit> {
-        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+    suspend fun getProfileOnce(uid: String): UserProfile? {
+        val path = "users/$uid"
         return try {
-            val uid = requireUserId()
-            val userRef = db.collection("users").document(uid)
-            path = userRef.path
-            val snap = userRef.get().await()
-            if (!snap.exists()) {
-                resetToSampleDataInternal(uid)
-            }
-            Result.success(Unit)
+            val snap = db.collection("users").document(uid).get().await()
+            if (snap.exists()) snap.toObject(UserProfile::class.java) else null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
-            Result.failure(e)
+            handleFirestoreError(e, OperationType.GET, path)
+            null
         }
     }
 
-    suspend fun resetToSampleData(): Result<Unit> {
-        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
-        return try {
-            val uid = requireUserId()
-            path = "users/$uid"
-            clearAllUserDataInternal(uid)
-            resetToSampleDataInternal(uid)
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun clearAllGroupsAndData(): Result<Unit> {
-        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
-        return try {
-            val uid = requireUserId()
-            path = "users/$uid"
-            clearAllUserDataInternal(uid)
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
-            Result.failure(e)
-        }
-    }
-
-    private suspend fun clearAllUserDataInternal(uid: String) {
-        val userRef = db.collection("users").document(uid)
-        for (sub in listOf("groups", "expenses", "settlements", "activities", "notifications")) {
-            val docs = userRef.collection(sub).get().await()
-            for (d in docs.documents) {
-                d.reference.delete().await()
-            }
-        }
-    }
-
-    private suspend fun resetToSampleDataInternal(uid: String) {
-        val userRef = db.collection("users").document(uid)
-        val profile = SampleDataSeeder.defaultProfile(uid)
-        userRef.set(
-            mapOf(
-                "userId" to uid,
-                "name" to profile.name,
-                "phone" to profile.phone,
-                "upiId" to profile.upiId,
-                "language" to profile.language,
-                "themeMode" to profile.themeMode,
-                "notifyNewExpense" to profile.notifyNewExpense,
-                "notifyReminders" to profile.notifyReminders,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-        ).await()
-
-        for (g in SampleDataSeeder.defaultGroups(uid)) {
-            userRef.collection("groups").document(g.id).set(
-                mapOf(
-                    "userId" to uid,
-                    "name" to g.name,
-                    "type" to g.type,
-                    "iconName" to g.iconName,
-                    "currency" to g.currency,
-                    "simplifyDebts" to g.simplifyDebts,
-                    "archived" to g.archived,
-                    "lastActivityLabel" to g.lastActivityLabel,
-                    "membersJson" to g.membersJson,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        }
-
-        for (exp in SampleDataSeeder.defaultExpenses(uid)) {
-            userRef.collection("expenses").document(exp.id).set(
-                mapOf(
-                    "userId" to uid,
-                    "groupId" to exp.groupId,
-                    "title" to exp.title,
-                    "amount" to exp.amount,
-                    "category" to exp.category,
-                    "paidByMemberId" to exp.paidByMemberId,
-                    "splitType" to exp.splitType,
-                    "splitsJson" to exp.splitsJson,
-                    "splitRawJson" to exp.splitRawJson,
-                    "commentsJson" to exp.commentsJson,
-                    "dateGroupLabel" to exp.dateGroupLabel,
-                    "timeLabel" to exp.timeLabel,
-                    "addedByName" to exp.addedByName,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        }
-
-        for (set in SampleDataSeeder.defaultSettlements(uid)) {
-            userRef.collection("settlements").document(set.id).set(
-                mapOf(
-                    "userId" to uid,
-                    "groupId" to set.groupId,
-                    "groupName" to set.groupName,
-                    "fromMemberId" to set.fromMemberId,
-                    "fromMemberName" to set.fromMemberName,
-                    "toMemberId" to set.toMemberId,
-                    "toMemberName" to set.toMemberName,
-                    "amount" to set.amount,
-                    "method" to set.method,
-                    "note" to set.note,
-                    "upiTxnId" to set.upiTxnId,
-                    "dateTimeLabel" to set.dateTimeLabel,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        }
-
-        for (act in SampleDataSeeder.defaultActivities(uid)) {
-            userRef.collection("activities").document(act.id).set(
-                mapOf(
-                    "userId" to uid,
-                    "groupId" to act.groupId,
-                    "groupName" to act.groupName,
-                    "eventType" to act.eventType,
-                    "actorName" to act.actorName,
-                    "title" to act.title,
-                    "amount" to act.amount,
-                    "targetId" to act.targetId,
-                    "timeLabel" to act.timeLabel,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        }
-
-        for (notif in SampleDataSeeder.defaultNotifications(uid)) {
-            userRef.collection("notifications").document(notif.id).set(
-                mapOf(
-                    "userId" to uid,
-                    "notifType" to notif.notifType,
-                    "actorName" to notif.actorName,
-                    "message" to notif.message,
-                    "amount" to notif.amount,
-                    "groupId" to notif.groupId,
-                    "groupName" to notif.groupName,
-                    "targetId" to notif.targetId,
-                    "timeLabel" to notif.timeLabel,
-                    "unread" to notif.unread,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        }
-    }
-
-    suspend fun updateProfile(
-        name: String,
-        phone: String,
-        upiId: String,
-        themeMode: String,
-        notifyNewExpense: Boolean,
-        notifyReminders: Boolean
-    ): Result<Unit> {
+    suspend fun saveUserProfile(profile: UserProfile): Result<UserProfile> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
-            val safeName = name.trim().take(80).ifEmpty { "Aarav Mehta" }
-            val safePhone = phone.trim().take(30).ifEmpty { "+91 98765 43210" }
-            val safeUpi = upiId.trim().take(80).ifEmpty { "aarav@okicici" }
-            val safeTheme = if (themeMode in listOf("LIGHT", "DARK", "SYSTEM")) themeMode else "LIGHT"
+            val normalizedPhone = normalizeIndianPhone(profile.phone) ?: profile.phone.trim().take(24)
+            val safeLanguage = when {
+                profile.language.contains("Hindi", ignoreCase = true) -> "Hindi"
+                profile.language.equals("English", ignoreCase = true) -> "English"
+                else -> "Hinglish"
+            }
+            val safeName = profile.name.trim().take(80).ifEmpty {
+                auth.currentUser?.displayName?.take(80)?.ifBlank { null } ?: "Hisaab User"
+            }
+            val safeUpi = profile.upiId.trim().take(80)
+            val now = System.currentTimeMillis()
+            val savedProfile = UserProfile(
+                id = uid,
+                name = safeName,
+                phone = normalizedPhone,
+                upiId = safeUpi,
+                language = safeLanguage,
+                darkMode = profile.darkMode,
+                updatedAt = now,
+                pushNotifications = profile.pushNotifications,
+                whatsappReminders = profile.whatsappReminders
+            )
+
             val docRef = db.collection("users").document(uid)
             docPath = docRef.path
-            docRef.update(
+            docRef.set(
                 mapOf(
-                    "name" to safeName,
-                    "phone" to safePhone,
-                    "upiId" to safeUpi,
-                    "themeMode" to safeTheme,
-                    "notifyNewExpense" to notifyNewExpense,
-                    "notifyReminders" to notifyReminders,
-                    "updatedAt" to FieldValue.serverTimestamp()
+                    "id" to uid,
+                    "name" to savedProfile.name,
+                    "phone" to savedProfile.phone,
+                    "upiId" to savedProfile.upiId,
+                    "language" to savedProfile.language,
+                    "darkMode" to savedProfile.darkMode,
+                    "updatedAt" to now
                 )
             ).await()
-            Result.success(Unit)
+
+            Result.success(savedProfile)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            handleFirestoreError(e, OperationType.WRITE, docPath)
             Result.failure(e)
         }
     }
 
-    suspend fun createGroup(group: HisaabGroup): Result<String> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/groups"
+    /**
+     * Auto-Link on Registration:
+     * Finds all groups, expenses, settlements, and activities containing "placeholder_+91XXXXXXXXXX"
+     * and atomically replaces the placeholder token with the user's real UID, real name, and real UPI ID,
+     * preserving all historical rupee balances seamlessly.
+     */
+    suspend fun migratePlaceholderToRealUser(
+        realUid: String,
+        realName: String,
+        realUpiId: String,
+        rawPhone: String
+    ): Result<Int> {
+        val normalizedPhone = normalizeIndianPhone(rawPhone) ?: return Result.success(0)
+        val placeholderId = "placeholder_$normalizedPhone"
+        var path = "groups"
+        return try {
+            val uid = requireUserId()
+            check(uid == realUid) { "User mismatch during placeholder migration" }
+
+            val matchingGroupsSnap = db.collection("groups")
+                .whereArrayContains("memberIds", placeholderId)
+                .get()
+                .await()
+
+            if (matchingGroupsSnap.isEmpty) {
+                return Result.success(0)
+            }
+
+            val batch = db.batch()
+            var migratedGroupCount = 0
+
+            for (groupDoc in matchingGroupsSnap.documents) {
+                path = groupDoc.reference.path
+                val group = groupDoc.toObject(HisaabGroup::class.java) ?: continue
+                val updatedMembers = group.parsedMembers().map { member ->
+                    val memberNormPhone = normalizeIndianPhone(member.phone)
+                    if (member.id == placeholderId || memberNormPhone == normalizedPhone) {
+                        GroupMember(
+                            id = realUid,
+                            name = realName.ifBlank { member.name },
+                            phone = normalizedPhone,
+                            upiId = realUpiId,
+                            avatarInitials = DebtSimplifier.initialsFor(realName.ifBlank { member.name }),
+                            role = if (member.role == "Admin") "Admin" else "Member",
+                            avatarColorKey = member.avatarColorKey,
+                            isPlaceholder = false
+                        )
+                    } else {
+                        member
+                    }
+                }.distinctBy { it.id }
+
+                val updatedMemberIds = updatedMembers.map { it.id }
+                batch.update(
+                    groupDoc.reference,
+                    mapOf(
+                        "memberIds" to updatedMemberIds,
+                        "membersJson" to encodeMembersJson(updatedMembers),
+                        "updatedAt" to System.currentTimeMillis()
+                    )
+                )
+                migratedGroupCount++
+            }
+
+            // Migrate expenses containing placeholderId
+            path = "expenses"
+            val matchingExpensesSnap = db.collection("expenses")
+                .whereArrayContains("memberIds", placeholderId)
+                .get()
+                .await()
+
+            for (expDoc in matchingExpensesSnap.documents) {
+                val exp = expDoc.toObject(ExpenseItem::class.java) ?: continue
+                val updatedMemberIds = exp.memberIds.map { if (it == placeholderId) realUid else it }.distinct()
+                val updatedPaidById = if (exp.paidByMemberId == placeholderId) realUid else exp.paidByMemberId
+                val updatedPaidByName = if (exp.paidByMemberId == placeholderId && realName.isNotBlank()) realName else exp.paidByName
+                val oldSplits = exp.parsedSplits()
+                val newSplits = mutableMapOf<String, Int>()
+                for ((mId, share) in oldSplits) {
+                    val targetId = if (mId == placeholderId) realUid else mId
+                    newSplits[targetId] = (newSplits[targetId] ?: 0) + share
+                }
+                batch.update(
+                    expDoc.reference,
+                    mapOf(
+                        "memberIds" to updatedMemberIds,
+                        "paidByMemberId" to updatedPaidById,
+                        "paidByName" to updatedPaidByName,
+                        "splitsJson" to encodeIntMapJson(newSplits)
+                    )
+                )
+            }
+
+            // Migrate settlements containing placeholderId
+            path = "settlements"
+            val matchingSettlementsSnap = db.collection("settlements")
+                .whereArrayContains("memberIds", placeholderId)
+                .get()
+                .await()
+
+            for (setDoc in matchingSettlementsSnap.documents) {
+                val set = setDoc.toObject(SettlementRecord::class.java) ?: continue
+                val updatedMemberIds = set.memberIds.map { if (it == placeholderId) realUid else it }.distinct()
+                val updatedFromId = if (set.fromMemberId == placeholderId) realUid else set.fromMemberId
+                val updatedFromName = if (set.fromMemberId == placeholderId && realName.isNotBlank()) realName else set.fromMemberName
+                val updatedToId = if (set.toMemberId == placeholderId) realUid else set.toMemberId
+                val updatedToName = if (set.toMemberId == placeholderId && realName.isNotBlank()) realName else set.toMemberName
+                val updatedToUpi = if (set.toMemberId == placeholderId && realUpiId.isNotBlank()) realUpiId else set.toUpiId
+
+                batch.update(
+                    setDoc.reference,
+                    mapOf(
+                        "memberIds" to updatedMemberIds,
+                        "fromMemberId" to updatedFromId,
+                        "fromMemberName" to updatedFromName,
+                        "toMemberId" to updatedToId,
+                        "toMemberName" to updatedToName,
+                        "toUpiId" to updatedToUpi
+                    )
+                )
+            }
+
+            // Migrate activities containing placeholderId
+            path = "activities"
+            val matchingActivitiesSnap = db.collection("activities")
+                .whereArrayContains("memberIds", placeholderId)
+                .get()
+                .await()
+
+            for (actDoc in matchingActivitiesSnap.documents) {
+                val act = actDoc.toObject(ActivityEvent::class.java) ?: continue
+                val updatedMemberIds = act.memberIds.map { if (it == placeholderId) realUid else it }.distinct()
+                batch.update(
+                    actDoc.reference,
+                    mapOf("memberIds" to updatedMemberIds)
+                )
+            }
+
+            batch.commit().await()
+            Result.success(migratedGroupCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Auto-Lookup & Automatic Placeholder Detection:
+     * Queries Firestore `users` where `phone == normalizedPhone`.
+     * - If found: adds the real registered user (`uid`, real name, real UPI ID, `isPlaceholder = false`).
+     * - If NOT found: automatically creates a deterministic placeholder member (`memberId = "placeholder_" + normalizedPhone`, `isPlaceholder = true`, `upiId = ""`).
+     * - Prevents adding duplicate normalized `+91` phone numbers in the same group.
+     */
+    suspend fun addMemberWithAutoDetect(
+        group: HisaabGroup,
+        friendName: String,
+        rawPhone: String
+    ): AddMemberResult {
+        val cleanName = friendName.trim()
+        if (cleanName.isBlank()) {
+            return AddMemberResult.InvalidInput("Friend ka naam daalein")
+        }
+        val normalizedPhone = normalizeIndianPhone(rawPhone)
+            ?: return AddMemberResult.InvalidInput("Valid 10-digit +91 mobile number daalein")
+
+        val existingMembers = group.parsedMembers()
+        val placeholderId = "placeholder_$normalizedPhone"
+
+        val isDuplicate = existingMembers.any { existing ->
+            normalizeIndianPhone(existing.phone) == normalizedPhone ||
+                existing.id == placeholderId
+        }
+        if (isDuplicate) {
+            return AddMemberResult.DuplicateMember("Yeh member pehle se group mein hai")
+        }
+
+        var path = "users"
+        return try {
+            requireUserId()
+            val userQuerySnap = db.collection("users")
+                .whereEqualTo("phone", normalizedPhone)
+                .limit(1)
+                .get()
+                .await()
+
+            val matchedUser = userQuerySnap.documents.firstOrNull()?.toObject(UserProfile::class.java)
+
+            if (matchedUser != null && existingMembers.any { it.id == matchedUser.id }) {
+                return AddMemberResult.DuplicateMember("Yeh member pehle se group mein hai")
+            }
+
+            val newMember = if (matchedUser != null && matchedUser.id.isNotBlank()) {
+                val resolvedName = matchedUser.name.ifBlank { cleanName }
+                GroupMember(
+                    id = matchedUser.id,
+                    name = resolvedName,
+                    phone = normalizedPhone,
+                    upiId = matchedUser.upiId,
+                    avatarInitials = DebtSimplifier.initialsFor(resolvedName),
+                    role = "Member",
+                    avatarColorKey = "secondary",
+                    isPlaceholder = false
+                )
+            } else {
+                GroupMember(
+                    id = placeholderId,
+                    name = cleanName,
+                    phone = normalizedPhone,
+                    upiId = "",
+                    avatarInitials = DebtSimplifier.initialsFor(cleanName),
+                    role = "Placeholder",
+                    avatarColorKey = "warning",
+                    isPlaceholder = true
+                )
+            }
+
+            val updatedMembers = existingMembers + newMember
+            val updatedMemberIds = updatedMembers.map { it.id }.distinct()
+            val groupRef = db.collection("groups").document(group.id)
+            path = groupRef.path
+
+            val batch = db.batch()
+            batch.update(
+                groupRef,
+                mapOf(
+                    "memberIds" to updatedMemberIds,
+                    "membersJson" to encodeMembersJson(updatedMembers),
+                    "updatedAt" to System.currentTimeMillis()
+                )
+            )
+
+            // Also update memberIds on existing group expenses/settlements so newly added real user can view group history
+            val groupExpenses = db.collection("expenses")
+                .whereEqualTo("groupId", group.id)
+                .whereArrayContains("memberIds", requireUserId())
+                .get()
+                .await()
+            for (expDoc in groupExpenses.documents) {
+                batch.update(expDoc.reference, mapOf("memberIds" to updatedMemberIds))
+            }
+
+            val groupSettlements = db.collection("settlements")
+                .whereEqualTo("groupId", group.id)
+                .whereArrayContains("memberIds", requireUserId())
+                .get()
+                .await()
+            for (setDoc in groupSettlements.documents) {
+                batch.update(setDoc.reference, mapOf("memberIds" to updatedMemberIds))
+            }
+
+            batch.commit().await()
+
+            if (newMember.isPlaceholder) {
+                AddMemberResult.AddedPlaceholder(newMember)
+            } else {
+                AddMemberResult.AddedRealUser(newMember)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            AddMemberResult.Failure(e.localizedMessage ?: "Could not add member")
+        }
+    }
+
+    suspend fun createOrUpdateGroup(group: HisaabGroup): Result<String> {
+        var docPath = "groups"
         return try {
             val uid = requireUserId()
             val docId = group.id.ifBlank { "grp_${System.currentTimeMillis()}" }
-            val docRef = db.collection("users").document(uid).collection("groups").document(docId)
+            val docRef = db.collection("groups").document(docId)
             docPath = docRef.path
+            val parsedMembers = group.parsedMembers()
+            val memberIds = parsedMembers.map { it.id }.ifEmpty { listOf(uid) }.distinct()
+            val now = System.currentTimeMillis()
+
             docRef.set(
                 mapOf(
-                    "userId" to uid,
-                    "name" to group.name.trim().take(40).ifEmpty { "New Group" },
-                    "type" to group.type,
-                    "iconName" to group.iconName,
-                    "currency" to "INR",
+                    "id" to docId,
+                    "ownerId" to group.ownerId.ifBlank { uid },
+                    "name" to group.name.trim().take(80).ifEmpty { "New Group" },
+                    "category" to group.category.take(40).ifEmpty { "Trip" },
+                    "emoji" to group.emoji.take(16).ifEmpty { "flight_takeoff" },
+                    "inviteCode" to group.inviteCode.take(32).ifEmpty { "HISAAB-${docId.takeLast(5).uppercase()}" },
                     "simplifyDebts" to group.simplifyDebts,
-                    "archived" to group.archived,
-                    "lastActivityLabel" to "Just now",
-                    "membersJson" to group.membersJson,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+                    "defaultSplitType" to toFirestoreSplitType(group.defaultSplitType),
+                    "memberIds" to memberIds,
+                    "membersJson" to encodeMembersJson(parsedMembers),
+                    "createdAt" to (if (group.createdAt > 0) group.createdAt else now),
+                    "updatedAt" to now
                 )
             ).await()
             Result.success(docId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docPath)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun updateGroup(
-        groupId: String,
-        name: String,
-        type: String,
-        iconName: String,
-        simplifyDebts: Boolean,
-        archived: Boolean,
-        membersJson: String
-    ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/groups/$groupId"
-        return try {
-            val uid = requireUserId()
-            require(groupId.isNotBlank()) { "Group ID required" }
-            val docRef = db.collection("users").document(uid).collection("groups").document(groupId)
-            docPath = docRef.path
-            docRef.update(
-                mapOf(
-                    "name" to name.trim().take(40).ifEmpty { "Group" },
-                    "type" to type,
-                    "iconName" to iconName,
-                    "simplifyDebts" to simplifyDebts,
-                    "archived" to archived,
-                    "lastActivityLabel" to "Just now",
-                    "membersJson" to membersJson,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            handleFirestoreError(e, OperationType.WRITE, docPath)
             Result.failure(e)
         }
     }
 
     suspend fun deleteGroup(groupId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/groups/$groupId"
+        var docPath = "groups/$groupId"
         return try {
-            val uid = requireUserId()
-            require(groupId.isNotBlank()) { "Group ID required" }
-            val docRef = db.collection("users").document(uid).collection("groups").document(groupId)
+            requireUserId()
+            val docRef = db.collection("groups").document(groupId)
             docPath = docRef.path
             docRef.delete().await()
             Result.success(Unit)
@@ -476,65 +576,48 @@ class HisaabRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun saveExpense(expense: ExpenseItem, isEdit: Boolean): Result<String> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/expenses"
+    suspend fun saveExpense(expense: ExpenseItem, memberIds: List<String>): Result<String> {
+        var docPath = "expenses"
         return try {
             val uid = requireUserId()
             val docId = expense.id.ifBlank { "exp_${System.currentTimeMillis()}" }
-            val docRef = db.collection("users").document(uid).collection("expenses").document(docId)
+            val docRef = db.collection("expenses").document(docId)
             docPath = docRef.path
-            if (isEdit) {
-                docRef.update(
-                    mapOf(
-                        "title" to expense.title.trim().take(120).ifEmpty { "Expense" },
-                        "amount" to expense.amount.coerceIn(1L, 10000000L),
-                        "category" to expense.category,
-                        "paidByMemberId" to expense.paidByMemberId,
-                        "splitType" to expense.splitType,
-                        "splitsJson" to expense.splitsJson,
-                        "splitRawJson" to expense.splitRawJson,
-                        "commentsJson" to expense.commentsJson,
-                        "dateGroupLabel" to expense.dateGroupLabel,
-                        "timeLabel" to expense.timeLabel,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            } else {
-                docRef.set(
-                    mapOf(
-                        "userId" to uid,
-                        "groupId" to expense.groupId,
-                        "title" to expense.title.trim().take(120).ifEmpty { "Expense" },
-                        "amount" to expense.amount.coerceIn(1L, 10000000L),
-                        "category" to expense.category,
-                        "paidByMemberId" to expense.paidByMemberId,
-                        "splitType" to expense.splitType,
-                        "splitsJson" to expense.splitsJson,
-                        "splitRawJson" to expense.splitRawJson,
-                        "commentsJson" to expense.commentsJson,
-                        "dateGroupLabel" to expense.dateGroupLabel,
-                        "timeLabel" to expense.timeLabel,
-                        "addedByName" to expense.addedByName,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
+            val safeMemberIds = (memberIds + uid).distinct()
+
+            docRef.set(
+                mapOf(
+                    "id" to docId,
+                    "ownerId" to expense.ownerId.ifBlank { uid },
+                    "groupId" to expense.groupId,
+                    "groupName" to expense.groupName.take(80).ifEmpty { "Group" },
+                    "title" to expense.title.trim().take(120).ifEmpty { "Expense" },
+                    "amount" to expense.amount.coerceIn(1L, 100000000L),
+                    "category" to expense.category.take(40).ifEmpty { "Food" },
+                    "paidByMemberId" to expense.paidByMemberId.ifBlank { uid },
+                    "paidByName" to expense.paidByName.take(80).ifEmpty { "Member" },
+                    "splitType" to toFirestoreSplitType(expense.splitType),
+                    "memberIds" to safeMemberIds,
+                    "splitsJson" to expense.splitsJson.ifBlank { "{}" },
+                    "commentsJson" to expense.commentsJson.ifBlank { "[]" },
+                    "notes" to expense.notes.take(1000),
+                    "createdAt" to (if (expense.createdAt > 0) expense.createdAt else System.currentTimeMillis())
+                )
+            ).await()
             Result.success(docId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, if (isEdit) OperationType.UPDATE else OperationType.CREATE, docPath)
+            handleFirestoreError(e, OperationType.WRITE, docPath)
             Result.failure(e)
         }
     }
 
     suspend fun deleteExpense(expenseId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/expenses/$expenseId"
+        var docPath = "expenses/$expenseId"
         return try {
-            val uid = requireUserId()
-            require(expenseId.isNotBlank()) { "Expense ID required" }
-            val docRef = db.collection("users").document(uid).collection("expenses").document(expenseId)
+            requireUserId()
+            val docRef = db.collection("expenses").document(expenseId)
             docPath = docRef.path
             docRef.delete().await()
             Result.success(Unit)
@@ -546,29 +629,32 @@ class HisaabRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun recordSettlement(settlement: SettlementRecord): Result<String> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/settlements"
+    suspend fun recordSettlement(settlement: SettlementRecord, memberIds: List<String>): Result<String> {
+        var docPath = "settlements"
         return try {
             val uid = requireUserId()
             val docId = settlement.id.ifBlank { "set_${System.currentTimeMillis()}" }
-            val docRef = db.collection("users").document(uid).collection("settlements").document(docId)
+            val docRef = db.collection("settlements").document(docId)
             docPath = docRef.path
+            val safeMemberIds = (memberIds + uid).distinct()
+            val safeMethod = if (settlement.method.equals("UPI", ignoreCase = true)) "UPI" else "CASH"
+
             docRef.set(
                 mapOf(
-                    "userId" to uid,
+                    "id" to docId,
+                    "ownerId" to settlement.ownerId.ifBlank { uid },
                     "groupId" to settlement.groupId,
-                    "groupName" to settlement.groupName.take(80),
+                    "groupName" to settlement.groupName.take(80).ifEmpty { "Group" },
                     "fromMemberId" to settlement.fromMemberId,
-                    "fromMemberName" to settlement.fromMemberName.take(80),
+                    "fromMemberName" to settlement.fromMemberName.take(80).ifEmpty { "Member" },
                     "toMemberId" to settlement.toMemberId,
-                    "toMemberName" to settlement.toMemberName.take(80),
-                    "amount" to settlement.amount.coerceIn(1L, 10000000L),
-                    "method" to settlement.method,
-                    "note" to settlement.note.take(200),
-                    "upiTxnId" to settlement.upiTxnId.take(60),
-                    "dateTimeLabel" to settlement.dateTimeLabel.take(60),
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+                    "toMemberName" to settlement.toMemberName.take(80).ifEmpty { "Member" },
+                    "toUpiId" to settlement.toUpiId.take(80),
+                    "amount" to settlement.amount.coerceIn(1L, 100000000L),
+                    "method" to safeMethod,
+                    "referenceId" to settlement.referenceId.take(80).ifEmpty { "$safeMethod/${System.currentTimeMillis()}" },
+                    "memberIds" to safeMemberIds,
+                    "settledAt" to (if (settlement.settledAt > 0) settlement.settledAt else System.currentTimeMillis())
                 )
             ).await()
             Result.success(docId)
@@ -580,26 +666,34 @@ class HisaabRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun logActivity(activity: ActivityEvent): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/activities"
+    suspend fun logActivity(activity: ActivityEvent, memberIds: List<String>): Result<Unit> {
+        var docPath = "activities"
         return try {
             val uid = requireUserId()
             val docId = activity.id.ifBlank { "act_${System.currentTimeMillis()}" }
-            val docRef = db.collection("users").document(uid).collection("activities").document(docId)
+            val docRef = db.collection("activities").document(docId)
             docPath = docRef.path
+            val safeMemberIds = (memberIds + uid).distinct()
+            val safeType = when {
+                activity.type.contains("SETTLE", ignoreCase = true) -> "SETTLEMENT"
+                activity.type.contains("COMMENT", ignoreCase = true) -> "COMMENT"
+                activity.type.contains("GROUP", ignoreCase = true) -> "GROUP"
+                else -> "EXPENSE"
+            }
+
             docRef.set(
                 mapOf(
-                    "userId" to uid,
-                    "groupId" to activity.groupId,
-                    "groupName" to activity.groupName.take(80),
-                    "eventType" to activity.eventType,
-                    "actorName" to activity.actorName.take(80),
-                    "title" to activity.title.take(200),
-                    "amount" to activity.amount.coerceIn(0L, 10000000L),
-                    "targetId" to activity.targetId.take(128),
-                    "timeLabel" to activity.timeLabel.take(60),
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+                    "id" to docId,
+                    "ownerId" to uid,
+                    "type" to safeType,
+                    "title" to activity.title.take(160).ifEmpty { "Hisaab update" },
+                    "subtitle" to activity.subtitle.take(240),
+                    "amount" to activity.amount.coerceIn(0L, 100000000L),
+                    "isPositive" to activity.isPositive,
+                    "groupId" to activity.groupId.take(128),
+                    "expenseId" to activity.expenseId.take(128),
+                    "memberIds" to safeMemberIds,
+                    "createdAt" to (if (activity.createdAt > 0) activity.createdAt else System.currentTimeMillis())
                 )
             ).await()
             Result.success(Unit)
@@ -612,26 +706,26 @@ class HisaabRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun addNotification(notif: AppNotification): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/notifications"
+        var docPath = "notifications"
         return try {
             val uid = requireUserId()
             val docId = notif.id.ifBlank { "notif_${System.currentTimeMillis()}" }
-            val docRef = db.collection("users").document(uid).collection("notifications").document(docId)
+            val docRef = db.collection("notifications").document(docId)
             docPath = docRef.path
+            val safeType = if (notif.type in listOf("REMINDER", "EXPENSE", "SETTLEMENT", "INVITE")) notif.type else "REMINDER"
+
             docRef.set(
                 mapOf(
-                    "userId" to uid,
-                    "notifType" to notif.notifType,
-                    "actorName" to notif.actorName.take(80),
-                    "message" to notif.message.take(300),
-                    "amount" to notif.amount.coerceIn(0L, 10000000L),
+                    "id" to docId,
+                    "ownerId" to notif.ownerId.ifBlank { uid },
+                    "senderId" to uid,
+                    "type" to safeType,
+                    "title" to notif.title.take(140).ifEmpty { "Hisaab Notification" },
+                    "body" to notif.body.take(300).ifEmpty { "Group hisaab update" },
                     "groupId" to notif.groupId.take(128),
-                    "groupName" to notif.groupName.take(80),
-                    "targetId" to notif.targetId.take(128),
-                    "timeLabel" to notif.timeLabel.take(60),
-                    "unread" to notif.unread,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+                    "amount" to notif.amount.coerceIn(0L, 100000000L),
+                    "isRead" to notif.isRead,
+                    "createdAt" to (if (notif.createdAt > 0) notif.createdAt else System.currentTimeMillis())
                 )
             ).await()
             Result.success(Unit)
@@ -644,16 +738,24 @@ class HisaabRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun markAllNotificationsRead(notifications: List<AppNotification>): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/notifications"
+        var docPath = "notifications"
         return try {
             val uid = requireUserId()
-            for (n in notifications.filter { it.unread || it.isUnread }) {
-                val ref = db.collection("users").document(uid).collection("notifications").document(n.id)
+            for (n in notifications.filter { !it.isRead && it.ownerId == uid }) {
+                val ref = db.collection("notifications").document(n.id)
                 docPath = ref.path
                 ref.update(
                     mapOf(
-                        "unread" to false,
-                        "updatedAt" to FieldValue.serverTimestamp()
+                        "id" to n.id,
+                        "ownerId" to n.ownerId,
+                        "senderId" to n.senderId,
+                        "type" to n.type,
+                        "title" to n.title,
+                        "body" to n.body,
+                        "groupId" to n.groupId,
+                        "amount" to n.amount,
+                        "isRead" to true,
+                        "createdAt" to n.createdAt
                     )
                 ).await()
             }
@@ -666,100 +768,48 @@ class HisaabRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    // Convenience overloads used by HisaabViewModel
-    suspend fun seedDemoDataIfNeeded(uid: String, displayName: String?, email: String?) {
-        seedInitialDataIfEmpty()
-    }
+    /**
+     * Permanently wipes all Firestore user data owned by this user and deletes their Firebase Auth account.
+     */
+    suspend fun deleteAccountCompletely(): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            // Delete notifications for this user
+            val notifDocs = db.collection("notifications").whereEqualTo("ownerId", uid).get().await()
+            for (doc in notifDocs.documents) {
+                path = doc.reference.path
+                doc.reference.delete().await()
+            }
 
-    suspend fun saveProfile(uid: String, profile: UserProfile) {
-        updateProfile(
-            name = profile.name,
-            phone = profile.phone,
-            upiId = profile.upiId,
-            themeMode = profile.themeMode.uppercase(),
-            notifyNewExpense = profile.pushNotifications,
-            notifyReminders = profile.whatsappReminders
-        )
-    }
+            // Delete groups where user is the sole member or owner
+            val groupDocs = db.collection("groups").whereArrayContains("memberIds", uid).get().await()
+            for (doc in groupDocs.documents) {
+                path = doc.reference.path
+                val group = doc.toObject(HisaabGroup::class.java)
+                if (group != null && (group.memberIds.size <= 1 || group.ownerId == uid)) {
+                    doc.reference.delete().await()
+                }
+            }
 
-    suspend fun saveGroup(uid: String, group: HisaabGroup) {
-        val encoded = if (group.members.isNotEmpty()) encodeMembersJson(group.members) else group.membersJson
-        createGroup(group.copy(userId = uid, membersJson = encoded))
-    }
+            // Delete user's profile document
+            val userRef = db.collection("users").document(uid)
+            path = userRef.path
+            userRef.delete().await()
 
-    suspend fun deleteGroup(uid: String, groupId: String) {
-        deleteGroup(groupId)
-    }
-
-    suspend fun saveExpense(uid: String, expense: ExpenseItem) {
-        val splitsMap = if (expense.splits.isNotEmpty()) {
-            expense.splits.associate { it.memberId to it.amount.toInt() }
-        } else {
-            expense.parsedSplits()
+            // Delete Firebase Auth account
+            try {
+                auth.currentUser?.delete()?.await()
+            } catch (_: Exception) {
+                // If Firebase Auth requires recent login, sign out cleanly after wiping Firestore profile
+                auth.signOut()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
         }
-        val encodedSplits = encodeIntMapJson(splitsMap)
-        val encodedComments = encodeCommentsJson(expense.parsedComments())
-        saveExpense(
-            expense = expense.copy(
-                userId = uid,
-                paidByMemberId = expense.paidById.ifBlank { expense.paidByMemberId },
-                addedByName = expense.paidByName.ifBlank { expense.addedByName },
-                dateGroupLabel = expense.dateLabel.ifBlank { expense.dateGroupLabel },
-                splitsJson = encodedSplits,
-                splitRawJson = encodedSplits,
-                commentsJson = encodedComments
-            ),
-            isEdit = false
-        )
-    }
-
-    suspend fun deleteExpense(uid: String, expenseId: String) {
-        deleteExpense(expenseId)
-    }
-
-    suspend fun saveSettlement(uid: String, settlement: SettlementRecord) {
-        recordSettlement(
-            settlement.copy(
-                userId = uid,
-                upiTxnId = settlement.upiTxId.ifBlank { settlement.upiTxnId },
-                dateTimeLabel = settlement.timestampLabel.ifBlank { settlement.dateTimeLabel }
-            )
-        )
-    }
-
-    suspend fun saveActivity(uid: String, activity: ActivityEvent) {
-        logActivity(
-            activity.copy(
-                userId = uid,
-                eventType = activity.type.ifBlank { activity.eventType },
-                targetId = activity.referenceId.ifBlank { activity.targetId },
-                timeLabel = activity.timestampLabel.ifBlank { activity.timeLabel }
-            )
-        )
-    }
-
-    suspend fun saveNotification(uid: String, notification: AppNotification) {
-        addNotification(
-            notification.copy(
-                userId = uid,
-                notifType = notification.type.ifBlank { notification.notifType },
-                message = notification.body.ifBlank { notification.message },
-                timeLabel = notification.timestampLabel.ifBlank { notification.timeLabel },
-                unread = notification.isUnread
-            )
-        )
-    }
-
-    suspend fun markAllNotificationsRead(uid: String, notifications: List<AppNotification>) {
-        markAllNotificationsRead(notifications)
-    }
-
-    suspend fun resetToDemoData(uid: String) {
-        resetToSampleData()
-    }
-
-    suspend fun clearAllData(uid: String) {
-        clearAllGroupsAndData()
     }
 }
-

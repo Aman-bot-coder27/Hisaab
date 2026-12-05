@@ -25,14 +25,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.*
 import com.example.ui.components.*
 import com.example.ui.theme.FiraCodeFontFamily
 import com.example.ui.theme.HisaabColors
 import com.example.ui.theme.HisaabMonoTextStyles
+import com.example.ui.theme.LocalHisaabStrings
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 
@@ -47,6 +46,7 @@ fun ActivityFeedScreen(
     onOpenExpenseDetail: (groupId: String, expenseId: String) -> Unit,
     onOpenSettlementReceipt: (String) -> Unit
 ) {
+    val strings = LocalHisaabStrings.current
     var selectedGroupId by remember { mutableStateOf("ALL") }
 
     val filteredActivities = remember(activities, selectedGroupId) {
@@ -60,8 +60,8 @@ fun ActivityFeedScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         HisaabTopBar(
-            title = "Activity Feed",
-            subtitle = "Saare groups ka chronological hisaab log"
+            title = strings.activityFeedTitle,
+            subtitle = "Real-time chronological multi-user ledger"
         )
 
         LazyRow(
@@ -74,7 +74,7 @@ fun ActivityFeedScreen(
             item {
                 val isSelected = selectedGroupId == "ALL"
                 FilterChipPill(
-                    label = "All groups (${activities.size})",
+                    label = "${strings.filterAll} (${activities.size})",
                     selected = isSelected,
                     onClick = { selectedGroupId = "ALL" }
                 )
@@ -97,7 +97,7 @@ fun ActivityFeedScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No activity recorded yet.",
+                    text = strings.emptyActivityText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -110,7 +110,7 @@ fun ActivityFeedScreen(
             ) {
                 items(filteredActivities, key = { it.id }) { act ->
                     val isDeleted = act.type == "EXPENSE_DELETED"
-                    val isSettlement = act.type == "SETTLED_UPI"
+                    val isSettlement = act.type == "SETTLEMENT" || act.type == "SETTLED_UPI"
 
                     HisaabCard(
                         modifier = Modifier
@@ -121,7 +121,7 @@ fun ActivityFeedScreen(
                                 isSettlement && act.referenceId.isNotBlank() -> {
                                     onOpenSettlementReceipt(act.referenceId)
                                 }
-                                act.type == "EXPENSE_ADDED" && act.referenceId.isNotBlank() -> {
+                                act.type == "EXPENSE" && act.referenceId.isNotBlank() -> {
                                     onOpenExpenseDetail(act.groupId, act.referenceId)
                                 }
                                 act.groupId.isNotBlank() -> {
@@ -269,7 +269,9 @@ private fun FilterChipPill(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             ),
             color = if (selected) MaterialTheme.colorScheme.onPrimary
-            else MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -306,51 +308,68 @@ fun NotificationsScreen(
                     Text(
                         text = "Mark all read",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
         )
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (unreadList.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "NEW (${unreadList.size})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                items(unreadList, key = { it.id }) { notif ->
-                    NotificationItemCard(
-                        notification = notif,
-                        onClick = {
-                            if (notif.groupId.isNotBlank()) onOpenGroup(notif.groupId)
-                        }
-                    )
-                }
+        if (notifications.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "No notifications yet. Payment reminders and updates will appear here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-
-            if (earlierList.isNotEmpty()) {
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "EARLIER (${earlierList.size})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (unreadList.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "NEW (${unreadList.size})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    items(unreadList, key = { it.id }) { notif ->
+                        NotificationItemCard(
+                            notification = notif,
+                            onClick = {
+                                if (notif.groupId.isNotBlank()) onOpenGroup(notif.groupId)
+                            }
+                        )
+                    }
                 }
-                items(earlierList, key = { it.id }) { notif ->
-                    NotificationItemCard(
-                        notification = notif,
-                        onClick = {
-                            if (notif.groupId.isNotBlank()) onOpenGroup(notif.groupId)
-                        }
-                    )
+
+                if (earlierList.isNotEmpty()) {
+                    item {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "EARLIER (${earlierList.size})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    items(earlierList, key = { it.id }) { notif ->
+                        NotificationItemCard(
+                            notification = notif,
+                            onClick = {
+                                if (notif.groupId.isNotBlank()) onOpenGroup(notif.groupId)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -382,7 +401,7 @@ private fun NotificationItemCard(
                     .background(
                         when (notification.type) {
                             "REMINDER" -> HisaabColors.errorContainer
-                            "SETTLED" -> HisaabColors.successContainer
+                            "SETTLEMENT" -> HisaabColors.successContainer
                             else -> MaterialTheme.colorScheme.primaryContainer
                         }
                     ),
@@ -391,13 +410,13 @@ private fun NotificationItemCard(
                 Icon(
                     imageVector = when (notification.type) {
                         "REMINDER" -> Icons.Default.NotificationsActive
-                        "SETTLED" -> Icons.Default.Verified
+                        "SETTLEMENT" -> Icons.Default.Verified
                         else -> Icons.Default.Receipt
                     },
                     contentDescription = notification.type,
                     tint = when (notification.type) {
                         "REMINDER" -> HisaabColors.error
-                        "SETTLED" -> HisaabColors.success
+                        "SETTLEMENT" -> HisaabColors.success
                         else -> MaterialTheme.colorScheme.primary
                     },
                     modifier = Modifier.size(20.dp)
@@ -443,11 +462,12 @@ private fun NotificationItemCard(
 }
 
 /**
- * Screen 17: Buddy (AI Hisaab Assistant Chat with Smart Draft Cards & Deep Thinking Toggle)
+ * Screen 17: Buddy (AI Hisaab Assistant Chat with Live Firestore Ledger Context & Smart Draft Cards)
  */
 @Composable
 fun BuddyAiChatScreen(
     messages: List<BuddyChatMessage>,
+    groups: List<HisaabGroup>,
     isGenerating: Boolean,
     deepThinkingEnabled: Boolean,
     dailyQueryCount: Int,
@@ -456,16 +476,25 @@ fun BuddyAiChatScreen(
     onSendPrompt: (String) -> Unit,
     onOpenSmartDraftInAddExpense: (SmartDraftExpense) -> Unit,
     onQuickSaveSmartDraft: (SmartDraftExpense) -> Unit,
-    onOpenSettleUpFromBuddy: (groupId: String, amount: Long) -> Unit
+    onOpenSettleUpFromBuddy: (groupId: String, fromMemberId: String?, toMemberId: String?, amount: Long) -> Unit
 ) {
+    val strings = LocalHisaabStrings.current
     var inputPrompt by remember { mutableStateOf("") }
 
-    val quickSuggestions = listOf(
-        "Kis-kisko kitna dena hai?",
-        "Goa Trip hisaab",
-        "Draft ₹500 Chai expense",
-        "Flat 4B ka hisaab"
-    )
+    val quickSuggestions = remember(groups) {
+        val firstGroupName = groups.firstOrNull()?.name
+        buildList {
+            add("Kis-kisko kitna dena hai?")
+            if (!firstGroupName.isNullOrBlank()) {
+                add("$firstGroupName ka hisaab batao")
+                add("Draft ₹500 Chai expense in $firstGroupName")
+            } else {
+                add("Mera overall balance kya hai?")
+                add("Draft ₹500 Chai expense")
+            }
+            add("Simplify debts kaise kaam karta hai?")
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -475,8 +504,8 @@ fun BuddyAiChatScreen(
             .navigationBarsPadding()
     ) {
         HisaabTopBar(
-            title = "Buddy · AI Hisaab Assistant",
-            subtitle = "Real-time group balance & smart expense drafting",
+            title = strings.buddyHeaderTitle,
+            subtitle = strings.buddyHeaderSubtitle,
             onBackClick = onBack,
             trailingContent = {
                 Box(
@@ -491,7 +520,9 @@ fun BuddyAiChatScreen(
                             fontFamily = FiraCodeFontFamily,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = MaterialTheme.colorScheme.secondary
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -515,13 +546,12 @@ fun BuddyAiChatScreen(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Your groups only · Smart draft",
+                    text = "Live Firestore Ledger (${groups.size} groups)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            // Deep Thinking Toggle Chip
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
@@ -552,7 +582,9 @@ fun BuddyAiChatScreen(
                         text = if (deepThinkingEnabled) "Deep Thinking: ON" else "Deep Thinking",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = if (deepThinkingEnabled) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -573,11 +605,17 @@ fun BuddyAiChatScreen(
                     horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start
                 ) {
                     HisaabCard(
-                        modifier = Modifier.widthIn(max = 320.dp),
-                        containerColor = if (msg.isUser) MaterialTheme.colorScheme.primary
-                        else HisaabColors.surfaceContainerLowest,
-                        borderColor = if (msg.isUser) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outlineVariant
+                        modifier = Modifier.widthIn(max = 330.dp),
+                        containerColor = when {
+                            msg.isUser -> MaterialTheme.colorScheme.primary
+                            msg.isError -> HisaabColors.errorContainer
+                            else -> HisaabColors.surfaceContainerLowest
+                        },
+                        borderColor = when {
+                            msg.isUser -> MaterialTheme.colorScheme.primary
+                            msg.isError -> HisaabColors.error
+                            else -> MaterialTheme.colorScheme.outlineVariant
+                        }
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -604,8 +642,11 @@ fun BuddyAiChatScreen(
                             Text(
                                 text = msg.text,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (msg.isUser) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface
+                                color = when {
+                                    msg.isUser -> MaterialTheme.colorScheme.onPrimary
+                                    msg.isError -> HisaabColors.error
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
                             )
 
                             // Interactive Settle via UPI CTA inside Buddy reply
@@ -614,6 +655,8 @@ fun BuddyAiChatScreen(
                                     onClick = {
                                         onOpenSettleUpFromBuddy(
                                             msg.settleActionGroupId,
+                                            msg.settleActionFromMemberId,
+                                            msg.settleActionToMemberId,
                                             msg.settleActionAmount
                                         )
                                     },
@@ -634,8 +677,10 @@ fun BuddyAiChatScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Settle ${DebtSimplifier.formatRupees(msg.settleActionAmount)} with ${msg.settleActionRecipientName ?: "Priya"} via UPI",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                        text = "Settle ${DebtSimplifier.formatRupees(msg.settleActionAmount)} with ${msg.settleActionRecipientName ?: "Member"}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -694,7 +739,9 @@ fun BuddyAiChatScreen(
                                             ) {
                                                 Text(
                                                     text = "Pre-fill & Review",
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                    maxLines = 1,
+                                                    softWrap = false
                                                 )
                                             }
                                             OutlinedButton(
@@ -707,7 +754,9 @@ fun BuddyAiChatScreen(
                                             ) {
                                                 Text(
                                                     text = "Quick Save",
-                                                    style = MaterialTheme.typography.labelMedium
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    maxLines = 1,
+                                                    softWrap = false
                                                 )
                                             }
                                         }
@@ -740,7 +789,9 @@ fun BuddyAiChatScreen(
                     Text(
                         text = chipText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -766,7 +817,7 @@ fun BuddyAiChatScreen(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("buddy_prompt_input"),
-                    placeholder = { Text("Ask Buddy or 'Draft ₹500 Chai expense'...") },
+                    placeholder = { Text(strings.buddyInputPlaceholder) },
                     singleLine = true,
                     shape = RoundedCornerShape(999.dp)
                 )
@@ -805,6 +856,9 @@ fun BuddyAiChatScreen(
 
 /**
  * Screen 18: Profile & Settings (Tab 3 of Bottom Nav)
+ * - Working English, Hinglish, and Hindi switcher via LocalHisaabStrings.
+ * - Zero fake demo data reset buttons.
+ * - Permanent Delete Account wiping Firestore user data + Firebase Auth account.
  */
 @Composable
 fun ProfileAndSettingsScreen(
@@ -820,13 +874,13 @@ fun ProfileAndSettingsScreen(
         pushNotifications: Boolean,
         whatsappReminders: Boolean
     ) -> Unit,
-    onResetDemoData: () -> Unit,
-    onClearAllGroups: () -> Unit,
+    onDeleteAccountPermanently: () -> Unit,
     onLogout: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val strings = LocalHisaabStrings.current
     val firebaseUser = FirebaseAuth.getInstance().currentUser
 
     var showEditModal by remember { mutableStateOf(false) }
@@ -836,7 +890,7 @@ fun ProfileAndSettingsScreen(
     var editName by remember(profile.name) { mutableStateOf(profile.name) }
     var editPhone by remember(profile.phone) { mutableStateOf(profile.phone) }
     var editUpi by remember(profile.upiId) { mutableStateOf(profile.upiId) }
-    var editLanguage by remember(profile.language) { mutableStateOf(profile.language) }
+    var editLanguage by remember(profile.language) { mutableStateOf(profile.language.ifBlank { "Hinglish" }) }
     var pushNotifs by remember(profile.pushNotifications) { mutableStateOf(profile.pushNotifications) }
     var whatsappReminders by remember(profile.whatsappReminders) { mutableStateOf(profile.whatsappReminders) }
 
@@ -846,8 +900,8 @@ fun ProfileAndSettingsScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         HisaabTopBar(
-            title = "Profile & Settings",
-            subtitle = "UPI ID, Theme, Language & Data Controls"
+            title = strings.profileAndSettingsTitle,
+            subtitle = "UPI ID, Theme, Language & Account Controls"
         )
 
         Column(
@@ -878,12 +932,12 @@ fun ProfileAndSettingsScreen(
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
                             Text(
-                                text = profile.name,
+                                text = profile.name.ifBlank { "Hisaab User" },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = profile.phone,
+                                text = formatIndianPhoneDisplay(profile.phone).ifBlank { "No +91 phone linked" },
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FiraCodeFontFamily),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -895,7 +949,7 @@ fun ProfileAndSettingsScreen(
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = "UPI: ${profile.upiId}",
+                                    text = "UPI: ${profile.upiId.ifBlank { "Not configured" }}",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = FiraCodeFontFamily,
                                         fontWeight = FontWeight.Bold
@@ -917,7 +971,75 @@ fun ProfileAndSettingsScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Edit")
+                        Text(
+                            text = "Edit",
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            // Dynamic 3-Language Switcher (English | Hinglish | Hindi)
+            HisaabCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "${strings.appLanguageLabel.uppercase()} (LIVE COMPOSITIONLOCAL)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("English", "Hinglish", "Hindi").forEach { lang ->
+                            val isSelected = profile.language.equals(lang, ignoreCase = true) ||
+                                (lang == "Hinglish" && profile.language !in listOf("English", "Hindi"))
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primary
+                                        else HisaabColors.surfaceContainerLow
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable {
+                                        editLanguage = lang
+                                        onUpdateProfile(
+                                            editName,
+                                            editPhone,
+                                            editUpi,
+                                            lang,
+                                            pushNotifs,
+                                            whatsappReminders
+                                        )
+                                    }
+                                    .padding(vertical = 10.dp)
+                                    .testTag("language_option_$lang"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = lang,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -965,7 +1087,9 @@ fun ProfileAndSettingsScreen(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     ),
                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                                    else MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -980,38 +1104,10 @@ fun ProfileAndSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "PREFERENCES & NOTIFICATIONS",
+                        text = strings.appPreferencesSection,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                val next = if (editLanguage.contains("Hinglish")) "English (India)" else "English + Hinglish"
-                                editLanguage = next
-                                onUpdateProfile(editName, editPhone, editUpi, next, pushNotifs, whatsappReminders)
-                            },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Language", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                text = editLanguage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Text(
-                            text = "Switch →",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1021,7 +1117,7 @@ fun ProfileAndSettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Expense & Settlement Alerts", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                text = "Instant push notification when someone splits a bill",
+                                text = "Instant notification when someone splits a bill",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1059,46 +1155,21 @@ fun ProfileAndSettingsScreen(
                 }
             }
 
-            // Cloud Account & Demo Data Management Card
+            // Cloud Account & Ledger Export Card (Zero fake demo reset buttons)
             HisaabCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "DATA, EXPORT & DEMO CONTROLS",
+                        text = "CLOUD SYNC & LEDGER EXPORT",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    if (firebaseUser == null) {
-                        OutlinedButton(
-                            onClick = {
-                                coroutineScope.launch {
-                                    onGoogleSignInClicked(context) { err -> onShowMessage(err) }
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("profile_connect_google_button"),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CloudUpload,
-                                contentDescription = "Google Cloud Sync",
-                                tint = MaterialTheme.colorScheme.secondary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Connect Google Account for Firestore Sync",
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                    } else {
+                    if (firebaseUser != null) {
                         Text(
-                            text = "Connected to Firestore as ${firebaseUser.email ?: firebaseUser.displayName}",
+                            text = "Connected to Firebase Firestore (${firebaseUser.email ?: firebaseUser.phoneNumber ?: firebaseUser.uid.take(8)})",
                             style = MaterialTheme.typography.bodySmall,
                             color = HisaabColors.success
                         )
@@ -1121,38 +1192,16 @@ fun ProfileAndSettingsScreen(
                     ) {
                         Icon(imageVector = Icons.Default.Download, contentDescription = "Export")
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Export group data (CSV / PDF)")
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onResetDemoData,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("reset_demo_data_button"),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Reset Demo Data", style = MaterialTheme.typography.labelMedium)
-                        }
-                        OutlinedButton(
-                            onClick = onClearAllGroups,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("clear_empty_state_button"),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Test 0 Groups", style = MaterialTheme.typography.labelMedium)
-                        }
+                        Text(
+                            text = "Export group data (CSV / PDF)",
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
 
-            // Legal, Log Out & Delete Account Card
+            // Legal, Log Out & Permanent Delete Account Card
             HisaabCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -1162,7 +1211,11 @@ fun ProfileAndSettingsScreen(
                         onClick = { showPrivacyModal = true },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Privacy policy & terms of service")
+                        Text(
+                            text = "Privacy policy & terms of service",
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
 
                     OutlinedButton(
@@ -1180,7 +1233,11 @@ fun ProfileAndSettingsScreen(
                     ) {
                         Icon(imageVector = Icons.Default.Logout, contentDescription = "Log out")
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Log out")
+                        Text(
+                            text = strings.signOutButton,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
 
                     TextButton(
@@ -1190,8 +1247,10 @@ fun ProfileAndSettingsScreen(
                             .testTag("delete_account_button")
                     ) {
                         Text(
-                            text = "Delete account",
-                            color = HisaabColors.error
+                            text = strings.deleteAccountButton,
+                            color = HisaabColors.error,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -1203,7 +1262,7 @@ fun ProfileAndSettingsScreen(
     if (showEditModal) {
         AlertDialog(
             onDismissRequest = { showEditModal = false },
-            title = { Text("Edit Profile & UPI ID") },
+            title = { Text("Edit Profile, +91 Phone & UPI ID") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -1215,13 +1274,13 @@ fun ProfileAndSettingsScreen(
                     OutlinedTextField(
                         value = editPhone,
                         onValueChange = { editPhone = it.take(16) },
-                        label = { Text("Mobile Number") },
+                        label = { Text("+91 Mobile Number (auto-links groups)") },
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = editUpi,
-                        onValueChange = { editUpi = it.take(40) },
-                        label = { Text("UPI ID (for receiving settlements)") },
+                        onValueChange = { editUpi = it.take(50) },
+                        label = { Text("UPI ID (must contain '@', e.g. name@okicici)") },
                         singleLine = true
                     )
                 }
@@ -1233,11 +1292,21 @@ fun ProfileAndSettingsScreen(
                         showEditModal = false
                     }
                 ) {
-                    Text("Save")
+                    Text(
+                        text = "Save",
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEditModal = false }) { Text("Cancel") }
+                TextButton(onClick = { showEditModal = false }) {
+                    Text(
+                        text = "Cancel",
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         )
     }
@@ -1248,7 +1317,7 @@ fun ProfileAndSettingsScreen(
             title = { Text("Hisaab Privacy Policy & Terms") },
             text = {
                 Text(
-                    "Hisaab ('Hisaab kitaab, bina jhagde ke') stores your group expense ledgers and UPI references securely in Firebase Firestore with owner-only zero-trust security rules. Buddy AI uses your live group context solely to answer hisaab queries and draft expenses."
+                    "Hisaab ('Hisaab kitaab, bina jhagde ke') stores your group expense ledgers and UPI references securely in Firebase Firestore with member-scoped security rules. Buddy AI uses your live Firestore ledger context solely to answer hisaab queries and draft expenses."
                 )
             },
             confirmButton = {
@@ -1260,27 +1329,36 @@ fun ProfileAndSettingsScreen(
     if (showDeleteAccountModal) {
         AlertDialog(
             onDismissRequest = { showDeleteAccountModal = false },
-            title = { Text("Delete Account?") },
+            title = { Text("Permanently Delete Account?") },
             text = {
-                Text("This will permanently clear your local and cloud Hisaab groups and log you out.")
+                Text("This permanently wipes your Firestore user profile, owned groups, and Firebase Authentication account, and returns you to the Login screen.")
             },
             confirmButton = {
                 Button(
                     onClick = {
                         showDeleteAccountModal = false
-                        onClearAllGroups()
                         coroutineScope.launch {
+                            onDeleteAccountPermanently()
                             signOutGoogleAndFirebase(context)
-                            onLogout()
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = HisaabColors.error)
                 ) {
-                    Text("Delete & Sign Out")
+                    Text(
+                        text = "Delete Account Permanently",
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteAccountModal = false }) { Text("Cancel") }
+                TextButton(onClick = { showDeleteAccountModal = false }) {
+                    Text(
+                        text = "Cancel",
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         )
     }

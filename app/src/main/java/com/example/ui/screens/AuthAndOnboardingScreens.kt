@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,12 +28,30 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.UserProfile
+import com.example.data.normalizeIndianPhone
 import com.example.ui.components.*
 import com.example.ui.theme.FiraCodeFontFamily
 import com.example.ui.theme.HisaabColors
 import com.example.ui.theme.HisaabMonoTextStyles
+import com.google.firebase.FirebaseException
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.auth.PhoneAuthOptions
+import com.google.firebase.auth.PhoneAuthProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import java.util.concurrent.TimeUnit
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
+}
 
 private data class OnboardingSlide(
     val stepTitle: String,
@@ -52,25 +73,25 @@ fun WelcomeOnboardingScreen(
         listOf(
             OnboardingSlide(
                 stepTitle = "1. Group banao — Trip, flat, ya office chai",
-                stepSubtitle = "Create a group in seconds, invite friends via WhatsApp link, or add placeholder members who aren't on the app yet.",
+                stepSubtitle = "Create a group in seconds and add friends using only their name and +91 mobile number — Hisaab auto-detects if they are registered or creates an auto-linking placeholder.",
                 previewTitle = "Goa Trip 2026",
-                previewSubtitle = "4 members • Total spent ₹18,400",
-                previewBadge = "Aapko milna hai +₹1,850",
+                previewSubtitle = "4 members • Auto-linked +91 accounts",
+                previewBadge = "Milna hai · +₹1,850",
                 isPositive = true
             ),
             OnboardingSlide(
                 stepTitle = "2. Kharch jodo — Equally, Exact, %, ya Shares",
                 stepSubtitle = "Split any bill with 4 flexible modes and live tabular-nums rupee validation so nobody argues over the math.",
-                previewTitle = "Beach Shack Dinner at Thalassa",
-                previewSubtitle = "Paid by You (₹4,800) • Split equally (₹1,200/each)",
+                previewTitle = "Beach Shack Dinner",
+                previewSubtitle = "Paid ₹4,800 • Split equally (₹1,200/each)",
                 previewBadge = "Milna hai · +₹3,600",
                 isPositive = true
             ),
             OnboardingSlide(
                 stepTitle = "3. Direct UPI se settle karo — Bina jhagde ke",
-                stepSubtitle = "Simplify group debts automatically, ask Buddy AI for instant hisaab answers, and pay directly via any UPI app.",
-                previewTitle = "Koramangala Flat 4B",
-                previewSubtitle = "Simplified debt: Pay Priya Verma via UPI",
+                stepSubtitle = "Simplify group debts automatically, ask Buddy AI on your live Firestore ledger, and pay directly via any Android UPI app.",
+                previewTitle = "Flat 4B Utilities",
+                previewSubtitle = "Simplified debt: Direct UPI intent",
                 previewBadge = "Dena hai · −₹820",
                 isPositive = false
             )
@@ -133,7 +154,9 @@ fun WelcomeOnboardingScreen(
                 Text(
                     text = "Skip",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -143,7 +166,6 @@ fun WelcomeOnboardingScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.Start
         ) {
-            // Live Group Expense Preview Card
             HisaabCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = HisaabColors.surfaceContainerLowest
@@ -190,7 +212,6 @@ fun WelcomeOnboardingScreen(
                     HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Sample item rows inside preview card
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -198,13 +219,13 @@ fun WelcomeOnboardingScreen(
                     ) {
                         Column {
                             Text(
-                                text = "LIVE HISAAB PREVIEW",
+                                text = "REAL MULTI-USER LEDGER",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Zero drop-shadow • Tabular ₹ accuracy",
+                                text = "Auto placeholder linking • Tabular ₹ accuracy",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -234,7 +255,6 @@ fun WelcomeOnboardingScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            // 3-step dot indicator
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -293,7 +313,9 @@ fun WelcomeOnboardingScreen(
         ) {
             Text(
                 text = if (currentIndex < slides.lastIndex) "Next" else "Get started · Shuru karein",
-                style = MaterialTheme.typography.titleSmall
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                softWrap = false
             )
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
@@ -305,32 +327,97 @@ fun WelcomeOnboardingScreen(
 }
 
 /**
- * Screen 2: OTP Login & Profile Name Setup (+ Google Sign-In option below)
+ * Screen 2: Real Firebase Phone OTP Authentication + Google Sign-In via Credential Manager
+ * (Zero hardcoded dummy OTP bypass)
  */
 @Composable
 fun OtpLoginScreen(
-    onLoginSuccess: (phone: String, name: String) -> Unit,
+    onPhoneAuthCompleted: (phone: String, name: String, upiId: String) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var phoneNumber by remember { mutableStateOf("98765 43210") }
-    var otpCode by remember { mutableStateOf("482915") }
-    var userName by remember { mutableStateOf("Aarav Mehta") }
-    var otpSent by remember { mutableStateOf(true) }
-    var resendSeconds by remember { mutableIntStateOf(24) }
+    var phoneNumber by remember { mutableStateOf("") }
+    var otpCode by remember { mutableStateOf("") }
+    var userName by remember { mutableStateOf("") }
+    var userUpiId by remember { mutableStateOf("") }
+
+    var verificationId by remember { mutableStateOf<String?>(null) }
+    var resendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
+    var isSendingOtp by remember { mutableStateOf(false) }
+    var isVerifyingOtp by remember { mutableStateOf(false) }
+    var resendSeconds by remember { mutableIntStateOf(0) }
     var isGoogleLoading by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(context)
     }
 
-    LaunchedEffect(otpSent, resendSeconds) {
-        if (otpSent && resendSeconds > 0) {
+    LaunchedEffect(resendSeconds) {
+        if (resendSeconds > 0) {
             delay(1000)
             resendSeconds -= 1
         }
+    }
+
+    fun triggerRealPhoneOtp(forceResend: Boolean = false) {
+        val normalizedPhone = normalizeIndianPhone(phoneNumber)
+        if (normalizedPhone == null) {
+            onShowMessage("Enter a valid 10-digit +91 Indian mobile number")
+            return
+        }
+        val activity = context.findActivity()
+        if (activity == null) {
+            onShowMessage("Activity context unavailable for Phone Auth")
+            return
+        }
+
+        isSendingOtp = true
+        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+            override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+                isSendingOtp = false
+                isVerifyingOtp = true
+                coroutineScope.launch {
+                    try {
+                        FirebaseAuth.getInstance().signInWithCredential(credential).await()
+                        isVerifyingOtp = false
+                        onPhoneAuthCompleted(normalizedPhone, userName, userUpiId)
+                    } catch (e: Exception) {
+                        isVerifyingOtp = false
+                        onShowMessage("Auto-verification sign-in failed: ${e.localizedMessage}")
+                    }
+                }
+            }
+
+            override fun onVerificationFailed(e: FirebaseException) {
+                isSendingOtp = false
+                onShowMessage("SMS OTP verification failed: ${e.localizedMessage ?: "Use Google Sign-In below"}")
+            }
+
+            override fun onCodeSent(
+                verifId: String,
+                token: PhoneAuthProvider.ForceResendingToken
+            ) {
+                isSendingOtp = false
+                verificationId = verifId
+                resendToken = token
+                resendSeconds = 30
+                onShowMessage("6-digit SMS OTP sent to $normalizedPhone")
+            }
+        }
+
+        val optionsBuilder = PhoneAuthOptions.newBuilder(FirebaseAuth.getInstance())
+            .setPhoneNumber(normalizedPhone)
+            .setTimeout(60L, TimeUnit.SECONDS)
+            .setActivity(activity)
+            .setCallbacks(callbacks)
+
+        if (forceResend && resendToken != null) {
+            optionsBuilder.setForceResendingToken(resendToken!!)
+        }
+
+        PhoneAuthProvider.verifyPhoneNumber(optionsBuilder.build())
     }
 
     Column(
@@ -368,21 +455,21 @@ fun OtpLoginScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Login with your +91 mobile number or Google account",
+                    text = "Sign in with your +91 mobile number or Google account",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        // Step 1: Mobile Number Input Card
+        // Step 1: Mobile Number Input Card (Real Firebase Phone Auth)
         HisaabCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "INDIAN MOBILE NUMBER",
+                    text = "INDIAN MOBILE NUMBER (+91 E.164)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -392,7 +479,6 @@ fun OtpLoginScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // +91 Prefix Box
                     Box(
                         modifier = Modifier
                             .height(52.dp)
@@ -411,24 +497,22 @@ fun OtpLoginScreen(
 
                     OutlinedTextField(
                         value = phoneNumber,
-                        onValueChange = { phoneNumber = it.take(12) },
+                        onValueChange = { input ->
+                            phoneNumber = input.filter { it.isDigit() || it == ' ' }.take(12)
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("phone_number_input"),
                         singleLine = true,
-                        placeholder = { Text("98765 43210") },
+                        placeholder = { Text("10-digit mobile number") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         shape = RoundedCornerShape(8.dp)
                     )
                 }
 
                 OutlinedButton(
-                    onClick = {
-                        otpSent = true
-                        otpCode = "482915"
-                        resendSeconds = 24
-                        onShowMessage("Demo OTP 482915 sent to +91 $phoneNumber")
-                    },
+                    onClick = { triggerRealPhoneOtp(forceResend = false) },
+                    enabled = !isSendingOtp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -436,21 +520,37 @@ fun OtpLoginScreen(
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Sms,
-                        contentDescription = "Send OTP",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (otpSent) "OTP Sent · Auto-filled 482915" else "Send OTP",
-                        style = MaterialTheme.typography.labelLarge
-                    )
+                    if (isSendingOtp) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Sending SMS OTP...",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Sms,
+                            contentDescription = "Send OTP",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (verificationId != null) "OTP Sent via Firebase SMS" else "Send SMS OTP",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
 
-        // Step 2: 6-Digit OTP Verification & First-Time Profile Name
+        // Step 2: 6-Digit OTP Verification & User Profile Setup
         HisaabCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -462,20 +562,20 @@ fun OtpLoginScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "6-DIGIT OTP (DEMO BYPASS: 482915)",
+                        text = "6-DIGIT SMS OTP VERIFICATION",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        text = if (resendSeconds > 0) "Resend in 00:${resendSeconds.toString().padStart(2, '0')}" else "Resend OTP",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FiraCodeFontFamily),
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.clickable(enabled = resendSeconds == 0) {
-                            resendSeconds = 24
-                            otpCode = "482915"
-                            onShowMessage("OTP 482915 resent!")
-                        }
-                    )
+                    if (verificationId != null) {
+                        Text(
+                            text = if (resendSeconds > 0) "Resend in 00:${resendSeconds.toString().padStart(2, '0')}" else "Resend OTP",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FiraCodeFontFamily),
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.clickable(enabled = resendSeconds == 0 && !isSendingOtp) {
+                                triggerRealPhoneOtp(forceResend = true)
+                            }
+                        )
+                    }
                 }
 
                 // 6-Digit Visual Boxes
@@ -485,7 +585,7 @@ fun OtpLoginScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     digits.forEachIndexed { idx, ch ->
-                        val isActive = idx == 3
+                        val isActive = idx == otpCode.length.coerceAtMost(5)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -517,7 +617,7 @@ fun OtpLoginScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("otp_code_input"),
-                    label = { Text("Edit 6-digit OTP") },
+                    label = { Text("Enter 6-digit SMS OTP") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     shape = RoundedCornerShape(8.dp)
@@ -526,7 +626,7 @@ fun OtpLoginScreen(
                 HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
                 Text(
-                    text = "FIRST-TIME USER PROFILE",
+                    text = "YOUR HISAAB PROFILE (AUTO-LINKS EXISTING GROUPS)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -538,7 +638,7 @@ fun OtpLoginScreen(
                         .fillMaxWidth()
                         .testTag("user_name_input"),
                     label = { Text("Your full name (Aapka naam)") },
-                    placeholder = { Text("Aarav Mehta") },
+                    placeholder = { Text("e.g. Rohan Kulkarni") },
                     singleLine = true,
                     leadingIcon = {
                         Icon(
@@ -549,14 +649,58 @@ fun OtpLoginScreen(
                     shape = RoundedCornerShape(8.dp)
                 )
 
+                OutlinedTextField(
+                    value = userUpiId,
+                    onValueChange = { userUpiId = it.trim().take(50) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("user_upi_input"),
+                    label = { Text("Your UPI ID (optional, e.g. name@okicici)") },
+                    placeholder = { Text("name@okicici") },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.CurrencyRupee,
+                            contentDescription = "UPI ID"
+                        )
+                    },
+                    shape = RoundedCornerShape(8.dp)
+                )
+
                 Button(
                     onClick = {
-                        if (otpCode.length < 4) {
-                            onShowMessage("Enter 6-digit OTP (use 482915 for instant demo)")
-                        } else {
-                            onLoginSuccess(phoneNumber, userName)
+                        val normPhone = normalizeIndianPhone(phoneNumber)
+                        if (normPhone == null) {
+                            onShowMessage("Enter a valid 10-digit +91 mobile number first")
+                            return@Button
+                        }
+                        val currentVerifId = verificationId
+                        if (currentVerifId.isNullOrBlank()) {
+                            onShowMessage("Tap 'Send SMS OTP' first to receive your verification code")
+                            return@Button
+                        }
+                        if (otpCode.length != 6) {
+                            onShowMessage("Enter the 6-digit SMS OTP sent to $normPhone")
+                            return@Button
+                        }
+                        if (userName.isBlank()) {
+                            onShowMessage("Enter your full name")
+                            return@Button
+                        }
+                        isVerifyingOtp = true
+                        coroutineScope.launch {
+                            try {
+                                val credential = PhoneAuthProvider.getCredential(currentVerifId, otpCode)
+                                FirebaseAuth.getInstance().signInWithCredential(credential).await()
+                                isVerifyingOtp = false
+                                onPhoneAuthCompleted(normPhone, userName.trim(), userUpiId.trim())
+                            } catch (e: Exception) {
+                                isVerifyingOtp = false
+                                onShowMessage("Invalid OTP or verification failed: ${e.localizedMessage ?: "Try again"}")
+                            }
                         }
                     },
+                    enabled = !isVerifyingOtp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -567,21 +711,38 @@ fun OtpLoginScreen(
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.VerifiedUser,
-                        contentDescription = "Verify",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Verify & continue",
-                        style = MaterialTheme.typography.titleSmall
-                    )
+                    if (isVerifyingOtp) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Verifying OTP...",
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.VerifiedUser,
+                            contentDescription = "Verify",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Verify OTP & Continue",
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
 
-        // Cloud Sync Option via Google Sign-In (Credential Manager)
+        // Google Sign-In via Jetpack Credential Manager
         HisaabCard(
             modifier = Modifier.fillMaxWidth(),
             containerColor = HisaabColors.surfaceContainerLow
@@ -596,19 +757,19 @@ fun OtpLoginScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.CloudSync,
-                        contentDescription = "Cloud Sync",
+                        contentDescription = "Google Sign-In",
                         tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Cloud Backup & Real-Time Firestore Sync",
+                        text = "Instant Sign-In with Google",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
                 Text(
-                    text = "Connect your Google Account to sync groups, splits, and settlements across devices via Firebase Firestore.",
+                    text = "Sign in with Google and link your +91 mobile number on the next step to automatically claim any groups or balances friends added for you.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -650,14 +811,15 @@ fun OtpLoginScreen(
                         Text(
                             text = "Sign in with Google",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             }
         }
 
-        // Legal Disclaimer
         Text(
             text = "By continuing, you agree to Hisaab's Terms of Service & Privacy Policy. Built for Indian groups & UPI.",
             style = MaterialTheme.typography.bodySmall,
@@ -665,5 +827,173 @@ fun OtpLoginScreen(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+/**
+ * Mandatory Post-Auth Profile Setup (+91 Mobile Number & UPI ID)
+ * Triggered right after first Google Sign-In (or when phone/name is missing) so automatic
+ * placeholder-to-real account linking (`placeholder_+91XXXXXXXXXX` -> `realUid`) runs immediately.
+ */
+@Composable
+fun CompleteProfileSetupScreen(
+    currentProfile: UserProfile,
+    onCompleteProfile: (name: String, phone: String, upiId: String) -> Unit
+) {
+    var name by remember(currentProfile.name) { mutableStateOf(currentProfile.name) }
+    var phone by remember(currentProfile.phone) {
+        mutableStateOf(currentProfile.phone.removePrefix("+91").trim())
+    }
+    var upiId by remember(currentProfile.upiId) { mutableStateOf(currentProfile.upiId) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Link,
+                    contentDescription = "Link +91 Account",
+                    tint = MaterialTheme.colorScheme.onPrimary
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = "Link Your +91 Mobile & UPI",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Auto-claims any groups & splits friends created with your number",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        HisaabCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = "COMPLETE YOUR HISAAB PROFILE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(40) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("complete_profile_name_input"),
+                    label = { Text("Your Full Name *") },
+                    placeholder = { Text("e.g. Aarav Mehta") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(8.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(HisaabColors.surfaceContainerLow)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "🇮🇳 +91",
+                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = FiraCodeFontFamily),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { input ->
+                            phone = input.filter { it.isDigit() }.take(10)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("complete_profile_phone_input"),
+                        label = { Text("10-Digit Mobile Number *") },
+                        placeholder = { Text("9876543210") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                }
+
+                OutlinedTextField(
+                    value = upiId,
+                    onValueChange = { upiId = it.trim().take(50) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("complete_profile_upi_input"),
+                    label = { Text("Your UPI ID (for receiving settlements)") },
+                    placeholder = { Text("e.g. aarav@okicici") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(8.dp)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(HisaabColors.surfaceContainerLow)
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = "When you tap Save & Link below, Hisaab automatically searches all Firestore groups for placeholder_+91${phone.filter { it.isDigit() }} and links your real account while preserving every ₹ of historical balances.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        onCompleteProfile(name, "+91$phone", upiId)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("complete_profile_submit_button"),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = "Save & Link"
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Save Profile & Auto-Link Groups",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
     }
 }

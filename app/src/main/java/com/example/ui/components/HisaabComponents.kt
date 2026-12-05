@@ -285,6 +285,7 @@ fun HisaabBottomNavBar(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit
 ) {
+    val strings = com.example.ui.theme.LocalHisaabStrings.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -300,7 +301,7 @@ fun HisaabBottomNavBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             BottomNavItem(
-                label = "Groups",
+                label = strings.groupsTab,
                 selected = selectedTab == 0,
                 selectedIcon = Icons.Filled.Groups,
                 unselectedIcon = Icons.Outlined.Groups,
@@ -309,7 +310,7 @@ fun HisaabBottomNavBar(
                 modifier = Modifier.weight(1f)
             )
             BottomNavItem(
-                label = "Activity",
+                label = strings.activityTab,
                 selected = selectedTab == 1,
                 selectedIcon = Icons.Filled.History,
                 unselectedIcon = Icons.Outlined.History,
@@ -318,7 +319,7 @@ fun HisaabBottomNavBar(
                 modifier = Modifier.weight(1f)
             )
             BottomNavItem(
-                label = "Profile",
+                label = strings.profileTab,
                 selected = selectedTab == 2,
                 selectedIcon = Icons.Filled.Person,
                 unselectedIcon = Icons.Outlined.Person,

@@ -4,18 +4,19 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -25,23 +26,52 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.data.DebtSimplifier
-import com.example.data.GroupMember
 import com.example.data.HisaabGroup
+import com.example.data.formatIndianPhoneDisplay
 import com.example.ui.components.*
 import com.example.ui.theme.FiraCodeFontFamily
 import com.example.ui.theme.HisaabColors
 import com.example.ui.theme.HisaabMonoTextStyles
+import com.example.ui.theme.LocalHisaabStrings
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+
+/**
+ * Generates a real scannable QR code Bitmap using ZXing (`com.google.zxing:core`).
+ */
+fun generateZxingQrBitmap(content: String, sizePx: Int = 512): Bitmap? {
+    return try {
+        val hints = mapOf(EncodeHintType.MARGIN to 1)
+        val bitMatrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        for (x in 0 until sizePx) {
+            for (y in 0 until sizePx) {
+                bmp.setPixel(
+                    x,
+                    y,
+                    if (bitMatrix.get(x, y)) android.graphics.Color.parseColor("#1D1B17")
+                    else android.graphics.Color.WHITE
+                )
+            }
+        }
+        bmp
+    } catch (_: Exception) {
+        null
+    }
+}
 
 /**
  * Screen 3 & Screen 4: Home (Groups List + Overall Hisaab Banner + Empty State when 0 groups exist)
@@ -58,9 +88,9 @@ fun HomeGroupsScreen(
     onOpenGroup: (String) -> Unit,
     onOpenCreateGroup: () -> Unit,
     onOpenBuddyChat: () -> Unit,
-    onOpenNotifications: () -> Unit,
-    onRestoreSampleGroups: () -> Unit
+    onOpenNotifications: () -> Unit
 ) {
+    val strings = LocalHisaabStrings.current
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") } // "All", "Unsettled", "Settled"
 
@@ -93,10 +123,9 @@ fun HomeGroupsScreen(
             )
 
             if (groups.isEmpty()) {
-                // Screen 4: Home (Empty State — 0 Groups)
+                // Screen 4: Home (Empty State — 0 Groups: "Koi hisaab pending nahi!")
                 HomeEmptyStateContent(
                     onCreateFirstGroup = onOpenCreateGroup,
-                    onRestoreSampleGroups = onRestoreSampleGroups,
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f)
@@ -128,7 +157,7 @@ fun HomeGroupsScreen(
                                 .testTag("home_search_input"),
                             placeholder = {
                                 Text(
-                                    text = "Search groups (Goa, Flat 4B, Chai...)",
+                                    text = strings.searchGroupsPlaceholder,
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             },
@@ -162,9 +191,9 @@ fun HomeGroupsScreen(
                         val unsettledCount = groups.count { computeMyNetInGroup(it.id) != 0L }
                         val settledCount = groups.count { computeMyNetInGroup(it.id) == 0L }
                         val filters = listOf(
-                            "All" to "All (${groups.size})",
+                            "All" to "${strings.filterAll} (${groups.size})",
                             "Unsettled" to "Unsettled ($unsettledCount)",
-                            "Settled" to "Settled ($settledCount)"
+                            "Settled" to "${strings.filterSettled} ($settledCount)"
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -195,7 +224,9 @@ fun HomeGroupsScreen(
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                         ),
                                         color = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                                        else MaterialTheme.colorScheme.onSurface
+                                        else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -268,7 +299,9 @@ fun HomeGroupsScreen(
                     Text(
                         text = "New Group",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onPrimary
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -282,6 +315,7 @@ private fun HomeTopHeader(
     onOpenBuddyChat: () -> Unit,
     onOpenNotifications: () -> Unit
 ) {
+    val strings = LocalHisaabStrings.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -318,9 +352,11 @@ private fun HomeTopHeader(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Bina jhagde ke",
+                        text = strings.tagline,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -350,7 +386,9 @@ private fun HomeTopHeader(
                         Text(
                             text = "Buddy",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.secondary
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -394,6 +432,7 @@ private fun OverallHisaabBanner(
     totalMilna: Long,
     totalDena: Long
 ) {
+    val strings = LocalHisaabStrings.current
     HisaabCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = HisaabColors.surfaceContainerLow
@@ -406,7 +445,7 @@ private fun OverallHisaabBanner(
             ) {
                 Column {
                     Text(
-                        text = "OVERALL HISAAB · NET BALANCE",
+                        text = strings.netHisaabSummary,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -433,7 +472,7 @@ private fun OverallHisaabBanner(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Aapko milna hai
+                // Total Milna hai
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -442,7 +481,7 @@ private fun OverallHisaabBanner(
                         .padding(10.dp)
                 ) {
                     Text(
-                        text = "Aapko milna hai",
+                        text = strings.totalMilnaHai,
                         style = MaterialTheme.typography.labelSmall,
                         color = HisaabColors.success
                     )
@@ -454,7 +493,7 @@ private fun OverallHisaabBanner(
                     )
                 }
 
-                // Aapko dena hai
+                // Total Dena hai
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -463,7 +502,7 @@ private fun OverallHisaabBanner(
                         .padding(10.dp)
                 ) {
                     Text(
-                        text = "Aapko dena hai",
+                        text = strings.totalDenaHai,
                         style = MaterialTheme.typography.labelSmall,
                         color = HisaabColors.error
                     )
@@ -486,6 +525,7 @@ private fun GroupListItemCard(
     totalSpent: Long,
     onClick: () -> Unit
 ) {
+    val members = group.parsedMembers()
     HisaabCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -527,7 +567,7 @@ private fun GroupListItemCard(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "${group.type} • ${group.members.size} members • Total ${DebtSimplifier.formatRupees(totalSpent)}",
+                            text = "${group.type} • ${members.size} members • Total ${DebtSimplifier.formatRupees(totalSpent)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -563,7 +603,7 @@ private fun GroupListItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    group.members.take(4).forEachIndexed { idx, m ->
+                    members.take(4).forEachIndexed { idx, m ->
                         MemberAvatar(
                             initials = m.avatarInitials,
                             size = 26.dp,
@@ -575,9 +615,9 @@ private fun GroupListItemCard(
 
                 Text(
                     text = when {
-                        myNet > 0L -> "Aapko milna hai +${DebtSimplifier.formatRupees(myNet)}"
-                        myNet < 0L -> "Aapko dena hai −${DebtSimplifier.formatRupees(kotlin.math.abs(myNet))}"
-                        else -> "All settled up · ₹0"
+                        myNet > 0L -> "Milna hai +${DebtSimplifier.formatRupees(myNet)}"
+                        myNet < 0L -> "Dena hai −${DebtSimplifier.formatRupees(kotlin.math.abs(myNet))}"
+                        else -> "Settled · ₹0"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -588,14 +628,15 @@ private fun GroupListItemCard(
 }
 
 /**
- * Screen 4: Home (Empty State — 0 Groups)
+ * Screen 4: Home (Empty State — 0 Groups: "Koi hisaab pending nahi!")
+ * Zero fake pre-loaded demo buttons.
  */
 @Composable
 private fun HomeEmptyStateContent(
     onCreateFirstGroup: () -> Unit,
-    onRestoreSampleGroups: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalHisaabStrings.current
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -603,7 +644,6 @@ private fun HomeEmptyStateContent(
         verticalArrangement = Arrangement.spacedBy(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Zeroed Overall Hisaab Banner
         OverallHisaabBanner(
             overallNet = 0L,
             totalMilna = 0L,
@@ -637,14 +677,14 @@ private fun HomeEmptyStateContent(
                 }
 
                 Text(
-                    text = "Koi hisaab pending nahi!",
+                    text = strings.emptyGroupsTitle,
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
 
                 Text(
-                    text = "Apna pehla group banayein — Goa trip, flat rent, ya office chai ka hisaab shuru karein.",
+                    text = strings.emptyGroupsSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -663,19 +703,10 @@ private fun HomeEmptyStateContent(
                     Icon(imageVector = Icons.Default.Add, contentDescription = "Create")
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "+ Pehla group banao",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                }
-
-                TextButton(
-                    onClick = onRestoreSampleGroups,
-                    modifier = Modifier.testTag("restore_demo_groups_button")
-                ) {
-                    Text(
-                        text = "Restore 4 Sample Demo Groups (Goa, Flat 4B, Chai)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary
+                        text = strings.createFirstGroupCta,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -692,6 +723,7 @@ fun CreateGroupScreen(
     onGroupCreated: (groupId: String) -> Unit,
     onCreateGroup: (name: String, type: String, iconName: String) -> String
 ) {
+    val strings = LocalHisaabStrings.current
     var groupName by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf("Trip") }
     var selectedIcon by remember { mutableStateOf("flight_takeoff") }
@@ -713,7 +745,7 @@ fun CreateGroupScreen(
             .navigationBarsPadding()
     ) {
         HisaabTopBar(
-            title = "Create New Group",
+            title = strings.createGroupTitle,
             subtitle = "Naya group banayein",
             onBackClick = onBack
         )
@@ -772,7 +804,9 @@ fun CreateGroupScreen(
                                     text = label,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isSelected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -808,7 +842,7 @@ fun CreateGroupScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("create_group_name_input"),
-                        placeholder = { Text("e.g., Manali Backpacking 2026") },
+                        placeholder = { Text("e.g., Goa Trip 2026 or Flat 4B") },
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp)
                     )
@@ -849,7 +883,9 @@ fun CreateGroupScreen(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     ),
                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                                    else MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -901,10 +937,13 @@ fun CreateGroupScreen(
 
             Button(
                 onClick = {
-                    val finalName = groupName.trim().ifBlank { "Manali Trip 2026" }
-                    val newId = onCreateGroup(finalName, selectedType, selectedIcon)
-                    onGroupCreated(newId)
+                    val finalName = groupName.trim()
+                    if (finalName.isNotBlank()) {
+                        val newId = onCreateGroup(finalName, selectedType, selectedIcon)
+                        onGroupCreated(newId)
+                    }
                 },
+                enabled = groupName.trim().isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
@@ -915,7 +954,9 @@ fun CreateGroupScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Create group & add members",
-                    style = MaterialTheme.typography.titleSmall
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -924,23 +965,30 @@ fun CreateGroupScreen(
 
 /**
  * Screen 6: Add Members & Invite
+ * - No manual "Not on app yet · Placeholder" toggle.
+ * - Automatic phone lookup in Firestore `/users` by normalized E.164 `+91XXXXXXXXXX`.
+ * - Prevents duplicate `+91` phone numbers in the same group ("Yeh member pehle se group mein hai").
+ * - Rectangular 12.dp dialog with a real scannable ZXing QR matrix and a "Close" button.
  */
 @Composable
 fun AddMembersScreen(
     group: HisaabGroup,
+    currentUserId: String,
     onBack: () -> Unit,
-    onAddMember: (name: String, phone: String, isPlaceholder: Boolean) -> Unit,
+    onAddMemberWithAutoDetect: (name: String, phone: String, onSuccess: () -> Unit) -> Unit,
     onRemoveMember: (memberId: String) -> Unit,
     onDone: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val strings = LocalHisaabStrings.current
     var memberName by remember { mutableStateOf("") }
     var memberPhone by remember { mutableStateOf("") }
-    var isPlaceholderMember by remember { mutableStateOf(true) }
     var showQrDialog by remember { mutableStateOf(false) }
 
-    val inviteLink = "https://hisaab.app/join/${group.id}"
+    val inviteLink = "https://hisaab.app/join/${group.inviteCode.ifBlank { group.id }}"
+    val qrBitmap = remember(inviteLink) { generateZxingQrBitmap(inviteLink, 512) }
+    val members = group.parsedMembers()
 
     Column(
         modifier = Modifier
@@ -950,8 +998,8 @@ fun AddMembersScreen(
             .navigationBarsPadding()
     ) {
         HisaabTopBar(
-            title = "Add Members · ${group.name}",
-            subtitle = "Doston ko invite ya placeholder add karein",
+            title = "${strings.addMembersTitle} · ${group.name}",
+            subtitle = "Auto-detects registered users by +91 number",
             onBackClick = onBack
         )
 
@@ -1000,10 +1048,11 @@ fun AddMembersScreen(
                                 context.startActivity(Intent.createChooser(sendIntent, "Share Hisaab Invite"))
                             },
                             modifier = Modifier
-                                .weight(1.4f)
+                                .weight(1.3f)
                                 .height(48.dp)
                                 .testTag("share_whatsapp_invite_button"),
                             shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.secondary,
                                 contentColor = MaterialTheme.colorScheme.onSecondary
@@ -1012,12 +1061,14 @@ fun AddMembersScreen(
                             Icon(
                                 imageVector = Icons.Default.Share,
                                 contentDescription = "Share on WhatsApp",
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "WhatsApp Invite",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                text = "WhatsApp",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
 
@@ -1032,15 +1083,21 @@ fun AddMembersScreen(
                                 .weight(1f)
                                 .height(48.dp)
                                 .testTag("copy_invite_link_button"),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
                                 contentDescription = "Copy Link",
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Copy", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                text = "Copy",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
 
                         // QR Code Button
@@ -1049,25 +1106,34 @@ fun AddMembersScreen(
                             modifier = Modifier
                                 .height(48.dp)
                                 .testTag("show_qr_code_button"),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.QrCode2,
-                                contentDescription = "QR Code"
+                                contentDescription = "QR Code",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "QR",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
                 }
             }
 
-            // Add by Phone or Placeholder Member Form
+            // Automatic Phone Lookup & Auto-Placeholder Member Form (Zero Manual Switch)
             HisaabCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "ADD MEMBER BY PHONE OR PLACEHOLDER",
+                        text = strings.addMemberSectionTitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1078,61 +1144,65 @@ fun AddMembersScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("add_member_name_input"),
-                        label = { Text("Friend's Name (e.g., Kabir Nair)") },
+                        label = { Text(strings.friendNameLabel) },
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp)
                     )
 
-                    OutlinedTextField(
-                        value = memberPhone,
-                        onValueChange = { memberPhone = it.take(15) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("add_member_phone_input"),
-                        label = { Text("Mobile Number (+91 optional)") },
-                        placeholder = { Text("+91 98201 11223") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(8.dp)
-                    )
-
-                    // Placeholder member switch
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .height(52.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(HisaabColors.surfaceContainerLow)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "🇮🇳 +91",
+                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = FiraCodeFontFamily),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = memberPhone,
+                            onValueChange = { input ->
+                                memberPhone = input.filter { it.isDigit() || it == ' ' || it == '+' }.take(15)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("add_member_phone_input"),
+                            label = { Text(strings.mobileNumberLabel) },
+                            placeholder = { Text("98111 22233") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                    }
+
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
                             .background(HisaabColors.surfaceContainerLow)
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(12.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Not on app yet · Placeholder",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Track splits now; they can claim their profile via WhatsApp later",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = isPlaceholderMember,
-                            onCheckedChange = { isPlaceholderMember = it }
+                        Text(
+                            text = strings.autoDetectHelperText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     OutlinedButton(
                         onClick = {
-                            if (memberName.isBlank()) {
-                                onShowMessage("Please enter a member name")
-                            } else {
-                                onAddMember(
-                                    memberName,
-                                    memberPhone.ifBlank { "+91 98111 22334" },
-                                    isPlaceholderMember
-                                )
+                            onAddMemberWithAutoDetect(memberName, memberPhone) {
                                 memberName = ""
                                 memberPhone = ""
                             }
@@ -1147,8 +1217,10 @@ fun AddMembersScreen(
                         Icon(imageVector = Icons.Default.PersonAdd, contentDescription = "Add")
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "+ Add to ${group.name}",
-                            style = MaterialTheme.typography.labelLarge
+                            text = strings.addMemberButton,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -1161,12 +1233,12 @@ fun AddMembersScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "ADDED MEMBERS (${group.members.size})",
+                        text = "ADDED MEMBERS (${members.size})",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    group.members.forEachIndexed { idx, member ->
+                    members.forEachIndexed { idx, member ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1186,13 +1258,17 @@ fun AddMembersScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = member.name,
+                                        text = if (member.id == currentUserId) "${member.name} (You)" else member.name,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
+                                    val phoneFormatted = formatIndianPhoneDisplay(member.phone)
                                     Text(
-                                        text = if (member.isPlaceholder) "Not on app yet · Placeholder"
-                                        else "${member.role} • ${member.upiId.ifBlank { member.phone }}",
+                                        text = if (member.isPlaceholder) {
+                                            "Not on app yet · Auto-links $phoneFormatted on signup"
+                                        } else {
+                                            "${member.role} • ${member.upiId.ifBlank { phoneFormatted }}"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (member.isPlaceholder) HisaabColors.warning
                                         else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1200,7 +1276,7 @@ fun AddMembersScreen(
                                 }
                             }
 
-                            if (member.id != "m_aarav") {
+                            if (member.id != currentUserId) {
                                 IconButton(
                                     onClick = { onRemoveMember(member.id) }
                                 ) {
@@ -1225,70 +1301,91 @@ fun AddMembersScreen(
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
-                    text = "Done (${group.members.size} members)",
-                    style = MaterialTheme.typography.titleSmall
+                    text = "${strings.finishAndOpenGroup} (${members.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
     }
 
+    // Rectangular 12.dp Dialog containing a real scannable ZXing QR Matrix and a "Close" button
     if (showQrDialog) {
-        AlertDialog(
-            onDismissRequest = { showQrDialog = false },
-            title = {
-                Text(
-                    text = "Join ${group.name}",
-                    style = MaterialTheme.typography.titleMedium
-                )
-            },
-            text = {
+        Dialog(onDismissRequest = { showQrDialog = false }) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp)),
+                shape = RoundedCornerShape(12.dp),
+                color = HisaabColors.surfaceContainerLowest,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Simulated crisp QR matrix canvas
-                    Box(
-                        modifier = Modifier
-                            .size(180.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.White)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                            .padding(16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val qrColor = MaterialTheme.colorScheme.onSurface
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val cells = 9
-                            val cellSize = size.width / cells
-                            for (r in 0 until cells) {
-                                for (c in 0 until cells) {
-                                    val isCorner = (r < 3 && c < 3) || (r < 3 && c >= cells - 3) || (r >= cells - 3 && c < 3)
-                                    val isPattern = ((r * 7 + c * 13 + group.id.hashCode()) % 2 == 0)
-                                    if (isCorner || isPattern) {
-                                        drawRect(
-                                            color = qrColor,
-                                            topLeft = Offset(c * cellSize, r * cellSize),
-                                            size = Size(cellSize * 0.88f, cellSize * 0.88f)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
                     Text(
-                        text = "Scan with any camera or UPI app to join ${group.name}",
+                        text = "Join ${group.name}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Text(
+                        text = "Scan this QR code to join the group on Hisaab",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showQrDialog = false }) {
-                    Text("Close")
+
+                    Box(
+                        modifier = Modifier
+                            .size(220.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                            .testTag("zxing_qr_code_box"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (qrBitmap != null) {
+                            Image(
+                                bitmap = qrBitmap.asImageBitmap(),
+                                contentDescription = "Scannable QR code for $inviteLink",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = inviteLink,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FiraCodeFontFamily),
+                        color = MaterialTheme.colorScheme.secondary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Button(
+                        onClick = { showQrDialog = false },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("close_qr_dialog_button"),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "Close",
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
-        )
+        }
     }
 }
