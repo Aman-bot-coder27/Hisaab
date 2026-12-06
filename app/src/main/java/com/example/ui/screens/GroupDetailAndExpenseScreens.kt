@@ -574,48 +574,75 @@ fun AddOrEditExpenseScreen(
         }
     }
 
-    // Live computed splits
-    val activeSplits = remember(totalAmount, splitType, selectedMemberIds, customSplits, group.members) {
+    // Live computed splits with 2-decimal precision & min ₹1.00 non-zero share rule
+    val activeSplits = remember(parsedAmountDouble, totalAmount, splitType, selectedMemberIds, customSplits, group.members) {
         if (splitType == "%" && customSplits != null && customSplits!!.isNotEmpty()) {
-            var running = 0L
+            val rawShares = customSplits!!.map { sp -> (parsedAmountDouble * sp.percentage) / 100.0 }
+            val clampedShares = DebtSimplifier.enforceMinOneRupeeShares(rawShares, parsedAmountDouble)
+            var runningLong = 0L
             customSplits!!.mapIndexed { idx, sp ->
-                val amt = if (idx == customSplits!!.lastIndex) {
-                    (totalAmount - running).coerceAtLeast(0L)
+                val dbl = clampedShares.getOrElse(idx) { 0.0 }
+                val amtLong = if (idx == customSplits!!.lastIndex) {
+                    (totalAmount - runningLong).coerceAtLeast(0L)
                 } else {
-                    val piece = ((totalAmount * sp.percentage) / 100.0).roundToLong()
-                    running += piece
+                    val piece = dbl.roundToLong()
+                    runningLong += piece
                     piece
                 }
-                sp.copy(amount = amt)
+                sp.copy(amount = amtLong, amountDouble = dbl)
             }
         } else if (splitType == "Shares" && customSplits != null && customSplits!!.isNotEmpty()) {
             val totalS = customSplits!!.sumOf { it.shares }.coerceAtLeast(1)
-            var running = 0L
+            val rawShares = customSplits!!.map { sp -> (parsedAmountDouble * sp.shares) / totalS.toDouble() }
+            val clampedShares = DebtSimplifier.enforceMinOneRupeeShares(rawShares, parsedAmountDouble)
+            var runningLong = 0L
             customSplits!!.mapIndexed { idx, sp ->
-                val amt = if (idx == customSplits!!.lastIndex) {
-                    (totalAmount - running).coerceAtLeast(0L)
+                val dbl = clampedShares.getOrElse(idx) { 0.0 }
+                val amtLong = if (idx == customSplits!!.lastIndex) {
+                    (totalAmount - runningLong).coerceAtLeast(0L)
                 } else {
-                    val piece = (totalAmount * sp.shares) / totalS
-                    running += piece
+                    val piece = dbl.roundToLong()
+                    runningLong += piece
                     piece
                 }
-                sp.copy(amount = amt)
+                sp.copy(amount = amtLong, amountDouble = dbl)
             }
-        } else if (splitType != "Equally" && customSplits != null && customSplits!!.sumOf { it.amount } == totalAmount) {
-            customSplits!!
+        } else if (
+            splitType != "Equally" &&
+            customSplits != null &&
+            (customSplits!!.sumOf { it.amount } == totalAmount || kotlin.math.abs(customSplits!!.sumOf { it.amountDouble } - parsedAmountDouble) < 0.01)
+        ) {
+            val rawShares = customSplits!!.map { it.amountDouble }
+            val clampedShares = DebtSimplifier.enforceMinOneRupeeShares(rawShares, parsedAmountDouble)
+            var runningLong = 0L
+            customSplits!!.mapIndexed { idx, sp ->
+                val dbl = clampedShares.getOrElse(idx) { 0.0 }
+                val amtLong = if (idx == customSplits!!.lastIndex) {
+                    (totalAmount - runningLong).coerceAtLeast(0L)
+                } else {
+                    val piece = dbl.roundToLong()
+                    runningLong += piece
+                    piece
+                }
+                sp.copy(amount = amtLong, amountDouble = dbl)
+            }
         } else {
             val activeMembers = group.members.filter { selectedMemberIds.contains(it.id) }
             val count = activeMembers.size.coerceAtLeast(1)
+            val rawEqual = List(activeMembers.size) { parsedAmountDouble / count.toDouble() }
+            val clampedEqual = DebtSimplifier.enforceMinOneRupeeShares(rawEqual, parsedAmountDouble)
             val baseShare = totalAmount / count
             val remainder = totalAmount % count
             activeMembers.mapIndexed { idx, member ->
                 val amt = baseShare + if (idx == 0) remainder else 0L
+                val dbl = clampedEqual.getOrElse(idx) { amt.toDouble() }
                 ExpenseSplit(
                     memberId = member.id,
                     memberName = member.name,
                     amount = amt,
-                    percentage = if (totalAmount > 0) (amt * 100.0 / totalAmount) else 0.0,
-                    shares = 1
+                    percentage = if (parsedAmountDouble > 0.0) (dbl * 100.0 / parsedAmountDouble) else 0.0,
+                    shares = 1,
+                    amountDouble = dbl
                 )
             }
         }
@@ -625,13 +652,14 @@ fun AddOrEditExpenseScreen(
         SplitOptionsScreen(
             group = group,
             totalAmount = totalAmount,
+            totalExpenseAmount = parsedAmountDouble,
             initialSplitType = splitType,
             initialSplits = activeSplits,
             onBack = { showSplitOptionsModal = false },
             onApplySplit = { chosenMode, newSplits ->
                 splitType = chosenMode
                 customSplits = newSplits
-                selectedMemberIds = newSplits.filter { it.amount > 0 || it.percentage > 0.0 || it.shares > 0 }.map { it.memberId }.toSet()
+                selectedMemberIds = newSplits.filter { it.amountDouble > 0.0 || it.amount > 0 || it.percentage > 0.0 || it.shares > 0 }.map { it.memberId }.toSet()
                 showSplitOptionsModal = false
             }
         )
@@ -889,7 +917,8 @@ fun AddOrEditExpenseScreen(
 
                     group.members.forEachIndexed { idx, member ->
                         val isChecked = selectedMemberIds.contains(member.id)
-                        val memberShare = activeSplits.find { it.memberId == member.id }?.amount ?: 0L
+                        val memberSplit = activeSplits.find { it.memberId == member.id }
+                        val memberShareDouble = memberSplit?.amountDouble ?: 0.0
 
                         Row(
                             modifier = Modifier
@@ -944,8 +973,8 @@ fun AddOrEditExpenseScreen(
                                 }
                             }
 
-                            RupeeText(
-                                amount = memberShare,
+                            Text(
+                                text = DebtSimplifier.formatRupeesDecimal(memberShareDouble),
                                 style = HisaabMonoTextStyles.CardAmount,
                                 color = if (isChecked) MaterialTheme.colorScheme.onSurface
                                 else MaterialTheme.colorScheme.onSurfaceVariant
@@ -957,7 +986,7 @@ fun AddOrEditExpenseScreen(
 
             Button(
                 onClick = {
-                    if (totalAmount <= 0L) {
+                    if (parsedAmountDouble <= 0.0 || totalAmount <= 0L) {
                         onShowMessage("Please enter a valid ₹ amount greater than 0")
                     } else {
                         val finalTitle = title.trim().ifBlank { "$selectedCategory Expense" }
@@ -983,8 +1012,8 @@ fun AddOrEditExpenseScreen(
                 Icon(imageVector = Icons.Default.Check, contentDescription = "Save")
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isEditMode) "Save changes (${DebtSimplifier.formatRupees(totalAmount)})"
-                    else "Save expense (${DebtSimplifier.formatRupees(totalAmount)})",
+                    text = if (isEditMode) "Save changes (${DebtSimplifier.formatRupeesDecimal(parsedAmountDouble)})"
+                    else "Save expense (${DebtSimplifier.formatRupeesDecimal(parsedAmountDouble)})",
                     style = MaterialTheme.typography.titleSmall
                 )
             }
@@ -1085,41 +1114,50 @@ fun SplitOptionsScreen(
     initialSplitType: String,
     initialSplits: List<ExpenseSplit>,
     onBack: () -> Unit,
-    onApplySplit: (splitMode: String, splits: List<ExpenseSplit>) -> Unit
+    onApplySplit: (splitMode: String, splits: List<ExpenseSplit>) -> Unit,
+    totalExpenseAmount: Double = totalAmount.toDouble()
 ) {
     val modes = listOf("Equally", "Exact", "%", "Shares")
     var selectedMode by remember { mutableStateOf(if (modes.contains(initialSplitType)) initialSplitType else "Exact") }
 
-    // State maps per member, keyed on totalAmount and group.members so the real entered amount is always used
-    val equalChecked = remember(totalAmount, group.members) {
+    fun formatInputNumber(v: Double): String {
+        val cents = kotlin.math.round(v * 100.0).toLong()
+        return if (cents % 100L == 0L) (cents / 100L).toString() else String.format(java.util.Locale.US, "%.2f", cents / 100.0)
+    }
+
+    // State maps per member, keyed on totalExpenseAmount and group.members so the real entered amount is always used
+    val equalChecked = remember(totalExpenseAmount, group.members) {
         mutableStateMapOf<String, Boolean>().apply {
-            val hasAnyActive = initialSplits.any { it.amount > 0 }
+            val hasAnyActive = initialSplits.any { it.amountDouble > 0.0 || it.amount > 0 }
             group.members.forEach { m ->
-                put(m.id, if (hasAnyActive) initialSplits.any { it.memberId == m.id && it.amount > 0 } else true)
+                put(m.id, if (hasAnyActive) initialSplits.any { it.memberId == m.id && (it.amountDouble > 0.0 || it.amount > 0) } else true)
             }
         }
     }
 
-    val exactAmounts = remember(totalAmount, group.members) {
+    val exactAmounts = remember(totalExpenseAmount, group.members) {
         mutableStateMapOf<String, String>().apply {
             val count = group.members.size.coerceAtLeast(1)
-            val base = totalAmount / count
-            val rem = totalAmount % count
-            val initialMatchesTotal = initialSplits.sumOf { it.amount } == totalAmount
-            group.members.forEachIndexed { idx, m ->
-                val existing = if (initialMatchesTotal) {
-                    initialSplits.find { it.memberId == m.id }?.amount ?: 0L
+            val initialSumDouble = initialSplits.sumOf { it.amountDouble }
+            val initialMatchesTotal = kotlin.math.abs(initialSumDouble - totalExpenseAmount) < 0.01 && initialSplits.isNotEmpty()
+            val rawDefaults = group.members.map { m ->
+                if (initialMatchesTotal) {
+                    initialSplits.find { it.memberId == m.id }?.amountDouble ?: 0.0
                 } else {
-                    base + if (idx == 0) rem else 0L
+                    totalExpenseAmount / count.toDouble()
                 }
-                put(m.id, existing.toString())
+            }
+            val clampedDefaults = DebtSimplifier.enforceMinOneRupeeShares(rawDefaults, totalExpenseAmount)
+            group.members.forEachIndexed { idx, m ->
+                val valueDbl = clampedDefaults.getOrElse(idx) { 0.0 }
+                put(m.id, formatInputNumber(valueDbl))
             }
         }
     }
 
-    var lastEditedPctMemberId by remember(totalAmount, group.members) { mutableStateOf<String?>(null) }
+    var lastEditedPctMemberId by remember(totalExpenseAmount, group.members) { mutableStateOf<String?>(null) }
 
-    val percentages = remember(totalAmount, group.members) {
+    val percentages = remember(totalExpenseAmount, group.members) {
         mutableStateMapOf<String, String>().apply {
             val count = group.members.size.coerceAtLeast(1)
             val basePct = 100 / count
@@ -1137,13 +1175,20 @@ fun SplitOptionsScreen(
         }
     }
 
-    val memberShares = remember(totalAmount, group.members) {
+    val floorExpenseShares = kotlin.math.floor(totalExpenseAmount).toInt().coerceAtLeast(1)
+
+    val memberShares = remember(totalExpenseAmount, group.members) {
         mutableStateMapOf<String, Int>().apply {
-            group.members.forEach { m ->
-                val existingShares = if (initialSplitType == "Shares") {
+            val initialMaxCap = maxOf(group.members.size.coerceAtLeast(1), floorExpenseShares)
+            var runningShares = 0
+            group.members.forEachIndexed { idx, m ->
+                val rawExisting = if (initialSplitType == "Shares") {
                     initialSplits.find { it.memberId == m.id }?.shares ?: 1
                 } else 1
-                put(m.id, existingShares)
+                val remainingBudget = (initialMaxCap - runningShares - (group.members.size - 1 - idx).coerceAtLeast(0)).coerceAtLeast(1)
+                val bounded = rawExisting.coerceIn(0, remainingBudget)
+                runningShares += bounded
+                put(m.id, bounded)
             }
         }
     }
@@ -1173,8 +1218,63 @@ fun SplitOptionsScreen(
         }
     }
 
+    // Live per-member share map (Double) with min ₹1.00 non-zero share rule applied
+    val liveEqualSharesMap: Map<String, Double> = remember(
+        totalExpenseAmount,
+        group.members,
+        equalChecked.toMap()
+    ) {
+        val activeCount = group.members.count { equalChecked[it.id] == true }
+        if (activeCount <= 0) {
+            group.members.associate { it.id to 0.0 }
+        } else {
+            val raw = group.members.map { m ->
+                if (equalChecked[m.id] == true) totalExpenseAmount / activeCount.toDouble() else 0.0
+            }
+            val clamped = DebtSimplifier.enforceMinOneRupeeShares(raw, totalExpenseAmount)
+            group.members.mapIndexed { idx, m -> m.id to clamped.getOrElse(idx) { 0.0 } }.toMap()
+        }
+    }
+
+    val livePctSharesMap: Map<String, Double> = remember(
+        totalExpenseAmount,
+        group.members,
+        percentages.toMap()
+    ) {
+        val pctSum = group.members.sumOf { percentages[it.id]?.toIntOrNull() ?: 0 }
+        val raw = group.members.map { m ->
+            val pct = percentages[m.id]?.toIntOrNull() ?: 0
+            (totalExpenseAmount * pct) / 100.0
+        }
+        val effectiveTarget = if (pctSum == 100) totalExpenseAmount else raw.sum()
+        val clamped = DebtSimplifier.enforceMinOneRupeeShares(raw, effectiveTarget)
+        group.members.mapIndexed { idx, m -> m.id to clamped.getOrElse(idx) { 0.0 } }.toMap()
+    }
+
+    val activeSharesMembersCount = group.members.count { (memberShares[it.id] ?: 0) > 0 }.coerceAtLeast(1)
+    val maxAllowedShares = maxOf(activeSharesMembersCount, floorExpenseShares)
+    val totalSharesCount = group.members.sumOf { memberShares[it.id] ?: 0 }
+    val isMaxSharesReached = totalSharesCount >= maxAllowedShares || totalSharesCount >= floorExpenseShares
+
+    val liveSharesAmountMap: Map<String, Double> = remember(
+        totalExpenseAmount,
+        group.members,
+        memberShares.toMap()
+    ) {
+        val totS = group.members.sumOf { memberShares[it.id] ?: 0 }
+        if (totS <= 0) {
+            group.members.associate { it.id to 0.0 }
+        } else {
+            val raw = group.members.map { m ->
+                val s = memberShares[m.id] ?: 0
+                (totalExpenseAmount * s) / totS.toDouble()
+            }
+            val clamped = DebtSimplifier.enforceMinOneRupeeShares(raw, totalExpenseAmount)
+            group.members.mapIndexed { idx, m -> m.id to clamped.getOrElse(idx) { 0.0 } }.toMap()
+        }
+    }
+
     // Calculate live validation & resulting splits
-    val currentAllocatedSum: Long
     val currentPctSum: Int
     val isValid: Boolean
     val validationBannerText: String
@@ -1182,46 +1282,46 @@ fun SplitOptionsScreen(
     when (selectedMode) {
         "Equally" -> {
             val count = equalChecked.values.count { it }
-            currentAllocatedSum = if (count > 0) totalAmount else 0L
             currentPctSum = 100
             isValid = count > 0
-            val perHead = if (count > 0) totalAmount / count else 0L
+            val perHeadDouble = if (count > 0) totalExpenseAmount / count.toDouble() else 0.0
             validationBannerText = if (isValid) {
-                "Equally split: ${DebtSimplifier.formatRupees(perHead)} per person ($count members)"
+                "Equally split: ${DebtSimplifier.formatRupeesDecimal(perHeadDouble)} per person ($count members)"
             } else {
                 "Kam se kam 1 member select karein"
             }
         }
         "Exact" -> {
-            currentAllocatedSum = group.members.sumOf { exactAmounts[it.id]?.toLongOrNull() ?: 0L }
+            val rawExactDoubles = group.members.map { exactAmounts[it.id]?.toDoubleOrNull() ?: 0.0 }
+            val currentAllocatedDouble = rawExactDoubles.sum()
             currentPctSum = 100
-            val diff = totalAmount - currentAllocatedSum
-            isValid = diff == 0L
+            val diffDouble = totalExpenseAmount - currentAllocatedDouble
+            val activeExactCount = rawExactDoubles.count { it > 0.0 }
+            val hasSubRupeeViolation = totalExpenseAmount >= activeExactCount && rawExactDoubles.any { it > 0.0 && it < 1.0 }
+            isValid = kotlin.math.abs(diffDouble) < 0.005 && !hasSubRupeeViolation
             validationBannerText = when {
-                diff > 0L -> "${DebtSimplifier.formatRupees(diff)} baaki hai — Total ${DebtSimplifier.formatRupees(currentAllocatedSum)} / ${DebtSimplifier.formatRupees(totalAmount)}"
-                diff < 0L -> "${DebtSimplifier.formatRupees(-diff)} zyada ho gaya — Total ${DebtSimplifier.formatRupees(currentAllocatedSum)} / ${DebtSimplifier.formatRupees(totalAmount)}"
-                else -> "Exact match! Total ${DebtSimplifier.formatRupees(totalAmount)} / ${DebtSimplifier.formatRupees(totalAmount)}"
+                diffDouble > 0.005 -> "${DebtSimplifier.formatRupeesDecimal(diffDouble)} baaki hai — Total ${DebtSimplifier.formatRupeesDecimal(currentAllocatedDouble)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}"
+                diffDouble < -0.005 -> "${DebtSimplifier.formatRupeesDecimal(-diffDouble)} zyada ho gaya — Total ${DebtSimplifier.formatRupeesDecimal(currentAllocatedDouble)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}"
+                hasSubRupeeViolation -> "Min ₹1.00 required per active member (tap Auto-Fix ₹0)"
+                else -> "Exact match! Total ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}"
             }
         }
         "%" -> {
             currentPctSum = group.members.sumOf { percentages[it.id]?.toIntOrNull() ?: 0 }
-            currentAllocatedSum = (totalAmount * currentPctSum) / 100L
             val diffPct = 100 - currentPctSum
             isValid = diffPct == 0
             validationBannerText = when {
                 diffPct > 0 -> "${diffPct}% baaki hai — Total ${currentPctSum}% / 100%"
                 diffPct < 0 -> "${-diffPct}% zyada ho gaya — Total ${currentPctSum}% / 100%"
-                else -> "100% allocated (${DebtSimplifier.formatRupees(totalAmount)})"
+                else -> "100% allocated (${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)})"
             }
         }
         else -> { // Shares
-            val totalShares = group.members.sumOf { memberShares[it.id] ?: 0 }
-            currentAllocatedSum = if (totalShares > 0) totalAmount else 0L
             currentPctSum = 100
-            isValid = totalShares > 0
-            val perShare = if (totalShares > 0) totalAmount / totalShares else 0L
-            validationBannerText = if (isValid) {
-                "$totalShares total shares • ${DebtSimplifier.formatRupees(perShare)} per share"
+            isValid = totalSharesCount in 1..maxAllowedShares
+            val perShareDouble = if (totalSharesCount > 0) totalExpenseAmount / totalSharesCount.toDouble() else 0.0
+            validationBannerText = if (totalSharesCount > 0) {
+                "$totalSharesCount total shares • ${DebtSimplifier.formatRupeesDecimal(perShareDouble)} per share"
             } else {
                 "Total shares must be at least 1"
             }
@@ -1236,18 +1336,23 @@ fun SplitOptionsScreen(
             .navigationBarsPadding()
     ) {
         HisaabTopBar(
-            title = "Split Options · ${DebtSimplifier.formatRupees(totalAmount)}",
+            title = "Split Options · ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}",
             subtitle = "Equally, Exact ₹, Percentage %, ya Shares",
             onBackClick = onBack,
             trailingContent = {
                 if (selectedMode == "Exact" && !isValid) {
                     TextButton(
                         onClick = {
-                            val count = group.members.size.coerceAtLeast(1)
-                            val base = totalAmount / count
-                            val rem = totalAmount % count
+                            val rawCurrent = group.members.map { exactAmounts[it.id]?.toDoubleOrNull() ?: 0.0 }
+                            val fallbackEqual = if (rawCurrent.all { it <= 0.0 }) {
+                                val cnt = group.members.size.coerceAtLeast(1)
+                                List(group.members.size) { totalExpenseAmount / cnt.toDouble() }
+                            } else {
+                                rawCurrent
+                            }
+                            val clamped = DebtSimplifier.enforceMinOneRupeeShares(fallbackEqual, totalExpenseAmount)
                             group.members.forEachIndexed { i, m ->
-                                exactAmounts[m.id] = (base + if (i == 0) rem else 0L).toString()
+                                exactAmounts[m.id] = formatInputNumber(clamped.getOrElse(i) { 0.0 })
                             }
                         }
                     ) {
@@ -1303,7 +1408,7 @@ fun SplitOptionsScreen(
                 }
             }
 
-            // Live Validation / Error State Banner (with "Auto-Balance %" chip for 3+ members when % != 100%)
+            // Live Validation / Error State Banner (with "Auto-Balance %" chip for 3+ members when % != 100%, and Max Shares hint)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1317,49 +1422,63 @@ fun SplitOptionsScreen(
                     .padding(14.dp)
                     .testTag("split_validation_banner")
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            imageVector = if (isValid) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
-                            contentDescription = "Validation status",
-                            tint = if (isValid) HisaabColors.success else HisaabColors.error
-                        )
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isValid) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
+                                contentDescription = "Validation status",
+                                tint = if (isValid) HisaabColors.success else HisaabColors.error
+                            )
+                            Text(
+                                text = validationBannerText,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = FiraCodeFontFamily,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = if (isValid) HisaabColors.success else HisaabColors.error
+                            )
+                        }
+
+                        if (selectedMode == "%" && !isValid && group.members.size >= 3) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .clickable { autoBalanceRemainingPercentages() }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .testTag("auto_balance_percentage_chip")
+                            ) {
+                                Text(
+                                    text = "Auto-Balance %",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+
+                    if (selectedMode == "Shares" && isMaxSharesReached) {
                         Text(
-                            text = validationBannerText,
-                            style = MaterialTheme.typography.bodyMedium.copy(
+                            text = "Max $maxAllowedShares shares reached (min ₹1 per share)",
+                            style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FiraCodeFontFamily,
                                 fontWeight = FontWeight.SemiBold
                             ),
-                            color = if (isValid) HisaabColors.success else HisaabColors.error
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("max_shares_reached_hint")
                         )
-                    }
-
-                    if (selectedMode == "%" && !isValid && group.members.size >= 3) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(MaterialTheme.colorScheme.primary)
-                                .clickable { autoBalanceRemainingPercentages() }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                                .testTag("auto_balance_percentage_chip")
-                        ) {
-                            Text(
-                                text = "Auto-Balance %",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
                     }
                 }
             }
@@ -1406,10 +1525,12 @@ fun SplitOptionsScreen(
                             when (selectedMode) {
                                 "Equally" -> {
                                     val checked = equalChecked[member.id] == true
-                                    val count = equalChecked.values.count { it }.coerceAtLeast(1)
-                                    val share = if (checked) totalAmount / count else 0L
+                                    val shareDouble = liveEqualSharesMap[member.id] ?: 0.0
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        RupeeText(amount = share, style = HisaabMonoTextStyles.CardAmount)
+                                        Text(
+                                            text = DebtSimplifier.formatRupeesDecimal(shareDouble),
+                                            style = HisaabMonoTextStyles.CardAmount
+                                        )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Checkbox(
                                             checked = checked,
@@ -1421,7 +1542,16 @@ fun SplitOptionsScreen(
                                     OutlinedTextField(
                                         value = exactAmounts[member.id] ?: "0",
                                         onValueChange = { v ->
-                                            exactAmounts[member.id] = v.filter { it.isDigit() }.take(7)
+                                            val filtered = v.filter { it.isDigit() || it == '.' }
+                                            if (filtered.count { it == '.' } <= 1) {
+                                                val parts = filtered.split(".")
+                                                val cleaned = if (parts.size == 2) {
+                                                    "${parts[0].take(7)}.${parts[1].take(2)}"
+                                                } else {
+                                                    filtered.take(7)
+                                                }
+                                                exactAmounts[member.id] = cleaned
+                                            }
                                         },
                                         modifier = Modifier
                                             .width(136.dp)
@@ -1429,19 +1559,18 @@ fun SplitOptionsScreen(
                                         prefix = { Text("₹", fontFamily = FiraCodeFontFamily) },
                                         textStyle = HisaabMonoTextStyles.BodyAmount,
                                         singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         shape = RoundedCornerShape(8.dp)
                                     )
                                 }
                                 "%" -> {
-                                    val pct = percentages[member.id]?.toIntOrNull() ?: 0
-                                    val calcRupees = ((totalAmount * pct) / 100.0).roundToLong()
+                                    val calcRupeesDouble = livePctSharesMap[member.id] ?: 0.0
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Text(
-                                            text = DebtSimplifier.formatRupees(calcRupees),
+                                            text = DebtSimplifier.formatRupeesDecimal(calcRupeesDouble),
                                             style = HisaabMonoTextStyles.SmallAmount,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1474,19 +1603,20 @@ fun SplitOptionsScreen(
                                 }
                                 "Shares" -> {
                                     val s = memberShares[member.id] ?: 1
-                                    val totalS = group.members.sumOf { memberShares[it.id] ?: 0 }.coerceAtLeast(1)
-                                    val shareAmt = (totalAmount * s) / totalS
+                                    val shareAmtDouble = liveSharesAmountMap[member.id] ?: 0.0
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            text = DebtSimplifier.formatRupees(shareAmt),
+                                            text = DebtSimplifier.formatRupeesDecimal(shareAmtDouble),
                                             style = HisaabMonoTextStyles.SmallAmount,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         IconButton(
-                                            onClick = { memberShares[member.id] = (s - 1).coerceAtLeast(0) }
+                                            onClick = { memberShares[member.id] = (s - 1).coerceAtLeast(0) },
+                                            enabled = s > 0,
+                                            modifier = Modifier.testTag("decrease_share_${member.id}")
                                         ) {
                                             Icon(Icons.Default.RemoveCircleOutline, contentDescription = "Decrease share")
                                         }
@@ -1495,7 +1625,16 @@ fun SplitOptionsScreen(
                                             style = HisaabMonoTextStyles.CardAmount
                                         )
                                         IconButton(
-                                            onClick = { memberShares[member.id] = (s + 1).coerceAtMost(20) }
+                                            onClick = {
+                                                val currentTotal = group.members.sumOf { memberShares[it.id] ?: 0 }
+                                                val currentActive = group.members.count { (memberShares[it.id] ?: 0) > 0 }.coerceAtLeast(1)
+                                                val cap = maxOf(currentActive, floorExpenseShares)
+                                                if (currentTotal < cap && currentTotal < floorExpenseShares) {
+                                                    memberShares[member.id] = s + 1
+                                                }
+                                            },
+                                            enabled = !isMaxSharesReached,
+                                            modifier = Modifier.testTag("increase_share_${member.id}")
                                         ) {
                                             Icon(Icons.Default.AddCircleOutline, contentDescription = "Increase share")
                                         }
@@ -1514,68 +1653,103 @@ fun SplitOptionsScreen(
                         "Equally" -> {
                             val active = group.members.filter { equalChecked[it.id] == true }
                             val cnt = active.size.coerceAtLeast(1)
-                            val base = totalAmount / cnt
-                            val rem = totalAmount % cnt
+                            val rawEqual = List(active.size) { totalExpenseAmount / cnt.toDouble() }
+                            val clampedEqual = DebtSimplifier.enforceMinOneRupeeShares(rawEqual, totalExpenseAmount)
+                            var runningLong = 0L
                             active.mapIndexed { i, m ->
-                                ExpenseSplit(
-                                    memberId = m.id,
-                                    memberName = m.name,
-                                    amount = base + if (i == 0) rem else 0L,
-                                    percentage = 100.0 / cnt,
-                                    shares = 1
-                                )
-                            }
-                        }
-                        "Exact" -> {
-                            group.members.map { m ->
-                                val amt = exactAmounts[m.id]?.toLongOrNull() ?: 0L
-                                ExpenseSplit(
-                                    memberId = m.id,
-                                    memberName = m.name,
-                                    amount = amt,
-                                    percentage = if (totalAmount > 0) (amt * 100.0 / totalAmount) else 0.0,
-                                    shares = 1
-                                )
-                            }
-                        }
-                        "%" -> {
-                            var running = 0L
-                            group.members.mapIndexed { i, m ->
-                                val pct = percentages[m.id]?.toIntOrNull() ?: 0
-                                val amt = if (i == group.members.lastIndex) {
-                                    (totalAmount - running).coerceAtLeast(0L)
+                                val dbl = clampedEqual.getOrElse(i) { 0.0 }
+                                val amtLong = if (i == active.lastIndex) {
+                                    (totalAmount - runningLong).coerceAtLeast(0L)
                                 } else {
-                                    val piece = ((totalAmount * pct) / 100.0).roundToLong()
-                                    running += piece
+                                    val piece = dbl.roundToLong()
+                                    runningLong += piece
                                     piece
                                 }
                                 ExpenseSplit(
                                     memberId = m.id,
                                     memberName = m.name,
-                                    amount = amt,
+                                    amount = amtLong,
+                                    percentage = if (totalExpenseAmount > 0.0) (dbl * 100.0 / totalExpenseAmount) else (100.0 / cnt),
+                                    shares = 1,
+                                    amountDouble = dbl
+                                )
+                            }
+                        }
+                        "Exact" -> {
+                            val rawExact = group.members.map { exactAmounts[it.id]?.toDoubleOrNull() ?: 0.0 }
+                            val clampedExact = DebtSimplifier.enforceMinOneRupeeShares(rawExact, totalExpenseAmount)
+                            var runningLong = 0L
+                            group.members.mapIndexed { i, m ->
+                                val dbl = clampedExact.getOrElse(i) { 0.0 }
+                                val amtLong = if (i == group.members.lastIndex) {
+                                    (totalAmount - runningLong).coerceAtLeast(0L)
+                                } else {
+                                    val piece = dbl.roundToLong()
+                                    runningLong += piece
+                                    piece
+                                }
+                                ExpenseSplit(
+                                    memberId = m.id,
+                                    memberName = m.name,
+                                    amount = amtLong,
+                                    percentage = if (totalExpenseAmount > 0.0) (dbl * 100.0 / totalExpenseAmount) else 0.0,
+                                    shares = 1,
+                                    amountDouble = dbl
+                                )
+                            }
+                        }
+                        "%" -> {
+                            val rawPct = group.members.map { m ->
+                                val pct = percentages[m.id]?.toIntOrNull() ?: 0
+                                (totalExpenseAmount * pct) / 100.0
+                            }
+                            val clampedPct = DebtSimplifier.enforceMinOneRupeeShares(rawPct, totalExpenseAmount)
+                            var runningLong = 0L
+                            group.members.mapIndexed { i, m ->
+                                val pct = percentages[m.id]?.toIntOrNull() ?: 0
+                                val dbl = clampedPct.getOrElse(i) { 0.0 }
+                                val amtLong = if (i == group.members.lastIndex) {
+                                    (totalAmount - runningLong).coerceAtLeast(0L)
+                                } else {
+                                    val piece = dbl.roundToLong()
+                                    runningLong += piece
+                                    piece
+                                }
+                                ExpenseSplit(
+                                    memberId = m.id,
+                                    memberName = m.name,
+                                    amount = amtLong,
                                     percentage = pct.toDouble(),
-                                    shares = 1
+                                    shares = 1,
+                                    amountDouble = dbl
                                 )
                             }
                         }
                         else -> {
                             val totalS = group.members.sumOf { memberShares[it.id] ?: 0 }.coerceAtLeast(1)
-                            var running = 0L
+                            val rawShares = group.members.map { m ->
+                                val sh = memberShares[m.id] ?: 0
+                                (totalExpenseAmount * sh) / totalS.toDouble()
+                            }
+                            val clampedShares = DebtSimplifier.enforceMinOneRupeeShares(rawShares, totalExpenseAmount)
+                            var runningLong = 0L
                             group.members.mapIndexed { i, m ->
                                 val sh = memberShares[m.id] ?: 0
-                                val amt = if (i == group.members.lastIndex) {
-                                    (totalAmount - running).coerceAtLeast(0L)
+                                val dbl = clampedShares.getOrElse(i) { 0.0 }
+                                val amtLong = if (i == group.members.lastIndex) {
+                                    (totalAmount - runningLong).coerceAtLeast(0L)
                                 } else {
-                                    val piece = (totalAmount * sh) / totalS
-                                    running += piece
+                                    val piece = dbl.roundToLong()
+                                    runningLong += piece
                                     piece
                                 }
                                 ExpenseSplit(
                                     memberId = m.id,
                                     memberName = m.name,
-                                    amount = amt,
-                                    percentage = (sh * 100.0) / totalS,
-                                    shares = sh
+                                    amount = amtLong,
+                                    percentage = if (totalExpenseAmount > 0.0) (dbl * 100.0 / totalExpenseAmount) else ((sh * 100.0) / totalS),
+                                    shares = sh,
+                                    amountDouble = dbl
                                 )
                             }
                         }

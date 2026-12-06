@@ -81,7 +81,8 @@ data class ExpenseSplit(
     val memberName: String = "",
     val amount: Long = 0L,
     val percentage: Double = 0.0,
-    val shares: Int = 1
+    val shares: Int = 1,
+    val amountDouble: Double = amount.toDouble()
 )
 
 data class ExpenseComment(
@@ -480,4 +481,81 @@ fun formatRupees(amount: Long, showSign: Boolean = false): String {
         amount < 0 -> "−₹$formatted"
         else -> "₹0"
     }
+}
+
+/**
+ * Formats an amount in INR with up to 2 decimal places for fractional amounts (e.g., ₹1.20, ₹2.50, ₹3.80)
+ * and clean integer formatting for exact whole numbers (e.g., ₹10, ₹1,200).
+ */
+fun formatRupeesDecimal(amount: Double, alwaysShowDecimals: Boolean = false): String {
+    val clean = if (abs(amount) < 0.005) 0.0 else amount
+    val cents = kotlin.math.round(abs(clean) * 100.0).toLong()
+    val signPrefix = if (clean < 0.0) "−" else ""
+    return if (!alwaysShowDecimals && cents % 100L == 0L) {
+        val formatter = NumberFormat.getIntegerInstance(Locale("en", "IN"))
+        "${signPrefix}₹${formatter.format(cents / 100L)}"
+    } else {
+        String.format(Locale.US, "%s₹%.2f", signPrefix, cents / 100.0)
+    }
+}
+
+/**
+ * Enforces the ₹1.00 minimum non-zero share rule with 2-decimal precision:
+ * - Rounds shares to 2 decimal places so their sum equals totalExpenseAmount.
+ * - When totalExpenseAmount >= activeMemberCount, ensures no active (non-zero) member gets an amount
+ *   between ₹0.01 and ₹0.99 by clamping any share in (0.0, 1.0) to ₹1.00 and adjusting the largest
+ *   shareholder(s) so the sum ALWAYS equals totalExpenseAmount.
+ */
+fun enforceMinOneRupeeShares(rawShares: List<Double>, totalExpenseAmount: Double): List<Double> {
+    if (rawShares.isEmpty()) return emptyList()
+    val targetCents = kotlin.math.round(totalExpenseAmount * 100.0).toLong().coerceAtLeast(0L)
+    val activeIndices = rawShares.indices.filter { rawShares[it] > 0.0 }
+    if (activeIndices.isEmpty() || targetCents == 0L) {
+        return rawShares.map { 0.0 }
+    }
+
+    val cents = LongArray(rawShares.size) { idx ->
+        val raw = rawShares[idx]
+        if (raw > 0.0) {
+            kotlin.math.round(raw * 100.0).toLong().coerceAtLeast(1L)
+        } else {
+            0L
+        }
+    }
+
+    // Reconcile rounding discrepancy on the largest shareholder so sum(cents) == targetCents
+    val initialDiff = targetCents - cents.sum()
+    if (initialDiff != 0L) {
+        val adjustIdx = activeIndices.maxByOrNull { cents[it] } ?: activeIndices.first()
+        cents[adjustIdx] = (cents[adjustIdx] + initialDiff).coerceAtLeast(0L)
+    }
+
+    val activeMemberCount = activeIndices.size
+    if (targetCents >= activeMemberCount * 100L) {
+        for (i in activeIndices) {
+            if (cents[i] in 1L..99L) {
+                var deficit = 100L - cents[i]
+                cents[i] = 100L
+                while (deficit > 0L) {
+                    val largestIdx = activeIndices
+                        .filter { it != i && cents[it] > 100L }
+                        .maxByOrNull { cents[it] } ?: break
+                    val available = (cents[largestIdx] - 100L).coerceAtLeast(0L)
+                    val take = minOf(deficit, available)
+                    if (take <= 0L) break
+                    cents[largestIdx] -= take
+                    deficit -= take
+                }
+            }
+        }
+    }
+
+    // Final safety check so sum always equals targetCents
+    val finalDiff = targetCents - cents.sum()
+    if (finalDiff != 0L) {
+        val targetIdx = activeIndices.maxByOrNull { cents[it] } ?: activeIndices.first()
+        cents[targetIdx] = (cents[targetIdx] + finalDiff).coerceAtLeast(0L)
+    }
+
+    return cents.map { it / 100.0 }
 }

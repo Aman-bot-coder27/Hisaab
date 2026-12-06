@@ -495,9 +495,10 @@ fun SettleUpScreen(
         ?: members.firstOrNull { it.id != fromMember.id }
         ?: GroupMember(id = "no_friend_in_group", name = "No friend added", isPlaceholder = true)
     val isDistinctTransfer = hasEnoughMembers && fromMember.id != toMember.id
-    val numericAmount = amountInput.toLongOrNull() ?: 0L
+    val numericAmountDouble = amountInput.trim().toDoubleOrNull() ?: 0.0
+    val numericAmount = kotlin.math.round(numericAmountDouble).toLong().coerceAtLeast(if (numericAmountDouble >= 1.0) 1L else 0L)
     val isPayerCurrentUser = fromMember.id == currentUserId
-    val canPayViaUpi = isDistinctTransfer && isPayerCurrentUser && toMember.hasValidUpi && numericAmount > 0L
+    val canPayViaUpi = isDistinctTransfer && isPayerCurrentUser && toMember.hasValidUpi && numericAmountDouble >= 1.0
 
     // Real Android UPI Intent ActivityResultLauncher — only marks settled after return
     val upiPaymentLauncher = rememberLauncherForActivityResult(
@@ -683,7 +684,17 @@ fun SettleUpScreen(
                     )
                     OutlinedTextField(
                         value = amountInput,
-                        onValueChange = { amountInput = it.filter { ch -> ch.isDigit() }.take(7) },
+                        onValueChange = { raw ->
+                            val filtered = raw.filter { ch -> ch.isDigit() || ch == '.' }
+                            if (filtered.count { ch -> ch == '.' } <= 1) {
+                                val parts = filtered.split(".")
+                                amountInput = if (parts.size == 2) {
+                                    "${parts[0].take(7)}.${parts[1].take(2)}"
+                                } else {
+                                    filtered.take(7)
+                                }
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settle_amount_input"),
@@ -698,7 +709,7 @@ fun SettleUpScreen(
                             )
                         },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         shape = RoundedCornerShape(8.dp)
                     )
 
@@ -753,25 +764,26 @@ fun SettleUpScreen(
                     }
                 }
 
-                // Real UPI Intent Button (shown & enabled ONLY when payer.id == currentUser.uid, recipient != payer, and recipient.upiId contains '@')
+                // Real UPI Intent Button (shown & enabled ONLY when payer.id == currentUser.uid, recipient != payer, recipient.upiId contains '@', and amount >= 1.0)
                 Button(
                     onClick = {
                         if (!hasEnoughMembers || fromMember.id == toMember.id) {
                             onShowMessage("Add at least one friend to the group to settle up.")
                             return@Button
                         }
-                        if (numericAmount <= 0L) {
-                            onShowMessage("Enter an amount greater than ₹0")
+                        if (numericAmountDouble < 1.0) {
+                            onShowMessage("Minimum ₹1.00 required for UPI payment")
                             return@Button
                         }
                         if (!toMember.hasValidUpi) {
                             onShowMessage("Recipient does not have a valid UPI ID containing '@'")
                             return@Button
                         }
+                        val formattedUpiAmount = String.format(java.util.Locale.US, "%.2f", numericAmountDouble)
                         val upiUri = Uri.parse("upi://pay").buildUpon()
                             .appendQueryParameter("pa", toMember.upiId.trim())
                             .appendQueryParameter("pn", toMember.name.trim())
-                            .appendQueryParameter("am", numericAmount.toString())
+                            .appendQueryParameter("am", formattedUpiAmount)
                             .appendQueryParameter("cu", "INR")
                             .appendQueryParameter("tn", note.trim().ifBlank { "Hisaab Settlement" })
                             .build()
@@ -800,7 +812,7 @@ fun SettleUpScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (hasEnoughMembers && toMember.hasValidUpi) {
-                            "Pay ${DebtSimplifier.formatRupees(numericAmount)} via UPI (${toMember.upiId})"
+                            "Pay ${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)} via UPI (${toMember.upiId})"
                         } else {
                             "Pay via UPI (Requires recipient UPI ID)"
                         },
@@ -817,7 +829,7 @@ fun SettleUpScreen(
                             onShowMessage("Add at least one friend to the group to settle up.")
                             return@OutlinedButton
                         }
-                        if (numericAmount <= 0L) {
+                        if (numericAmountDouble <= 0.0 || numericAmount <= 0L) {
                             onShowMessage("Enter an amount greater than ₹0")
                             return@OutlinedButton
                         }
@@ -832,7 +844,7 @@ fun SettleUpScreen(
                         )
                         onSettlementRecorded(recorded)
                     },
-                    enabled = isDistinctTransfer && numericAmount > 0L,
+                    enabled = isDistinctTransfer && numericAmountDouble >= 1.0,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -843,7 +855,7 @@ fun SettleUpScreen(
                     Icon(imageVector = Icons.Default.CheckCircleOutline, contentDescription = "Record Cash")
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Record Cash Payment (${DebtSimplifier.formatRupees(numericAmount)})",
+                        text = "Record Cash Payment (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})",
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         softWrap = false
@@ -858,7 +870,7 @@ fun SettleUpScreen(
                             onShowMessage("Add at least one friend to the group to settle up.")
                             return@Button
                         }
-                        if (numericAmount <= 0L) {
+                        if (numericAmountDouble <= 0.0) {
                             onShowMessage("Enter an amount greater than ₹0")
                             return@Button
                         }
@@ -868,14 +880,14 @@ fun SettleUpScreen(
                             ""
                         }
                         val code6 = currentGroup.sixCharInviteCode
-                        val requestMsg = "Hi ${fromMember.name}, a friendly reminder from Hisaab (${currentGroup.name}): ${DebtSimplifier.formatRupees(numericAmount)} is due to ${toMember.name}.$upiLine\n6-Digit Invite Code: $code6\nTap to join in app: hisaab://join?code=$code6\nDirect APK Download: https://github.com/Aman-bot-coder27/Hisaab/releases/latest/download/app-debug.apk\n— Hisaab kitaab, bina jhagde ke"
+                        val requestMsg = "Hi ${fromMember.name}, a friendly reminder from Hisaab (${currentGroup.name}): ${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)} is due to ${toMember.name}.$upiLine\n6-Digit Invite Code: $code6\nTap to join in app: hisaab://join?code=$code6\nDirect APK Download: https://github.com/Aman-bot-coder27/Hisaab/releases/latest/download/app-debug.apk\n— Hisaab kitaab, bina jhagde ke"
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, requestMsg)
                         }
                         context.startActivity(Intent.createChooser(sendIntent, "Send Payment Request"))
                     },
-                    enabled = isDistinctTransfer && numericAmount > 0L,
+                    enabled = isDistinctTransfer && numericAmountDouble >= 1.0,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -902,7 +914,7 @@ fun SettleUpScreen(
                             onShowMessage("Add at least one friend to the group to settle up.")
                             return@OutlinedButton
                         }
-                        if (numericAmount <= 0L) {
+                        if (numericAmountDouble <= 0.0 || numericAmount <= 0L) {
                             onShowMessage("Enter an amount greater than ₹0")
                             return@OutlinedButton
                         }
@@ -917,7 +929,7 @@ fun SettleUpScreen(
                         )
                         onSettlementRecorded(recorded)
                     },
-                    enabled = isDistinctTransfer && numericAmount > 0L,
+                    enabled = isDistinctTransfer && numericAmountDouble >= 1.0,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -928,7 +940,7 @@ fun SettleUpScreen(
                     Icon(imageVector = Icons.Default.CheckCircleOutline, contentDescription = "Mark Cash Received")
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Mark Cash Received (${DebtSimplifier.formatRupees(numericAmount)})",
+                        text = "Mark Cash Received (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})",
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         softWrap = false
@@ -948,7 +960,7 @@ fun SettleUpScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Did your UPI payment of ${DebtSimplifier.formatRupees(numericAmount)} to ${toMember.name} (${toMember.upiId}) succeed?"
+                        "Did your UPI payment of ${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)} to ${toMember.name} (${toMember.upiId}) succeed?"
                     )
                     OutlinedTextField(
                         value = pendingUpiTxnRef ?: "",

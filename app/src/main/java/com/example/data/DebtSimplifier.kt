@@ -14,6 +14,14 @@ object DebtSimplifier {
         return com.example.data.formatRupees(abs(amount), showSign = false)
     }
 
+    fun formatRupeesDecimal(amount: Double, alwaysShowDecimals: Boolean = false): String {
+        return com.example.data.formatRupeesDecimal(abs(amount), alwaysShowDecimals = alwaysShowDecimals)
+    }
+
+    fun enforceMinOneRupeeShares(rawShares: List<Double>, totalExpenseAmount: Double): List<Double> {
+        return com.example.data.enforceMinOneRupeeShares(rawShares, totalExpenseAmount)
+    }
+
     fun formatSignedRupees(amount: Long): String {
         return com.example.data.formatRupees(amount, showSign = true)
     }
