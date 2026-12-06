@@ -22,7 +22,7 @@ jobs:
           python3 -c '
           import json, os
           p = "app/google-services.json"
-          web_id = "https://googleusercontent.com"
+          web_id = "220144038756-webclient"
           if os.path.exists(p):
               d = json.load(open(p))
               for o in d["client"][0].get("oauth_client", []):
