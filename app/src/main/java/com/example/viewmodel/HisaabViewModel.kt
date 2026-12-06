@@ -224,7 +224,7 @@ class HisaabViewModel(
             showToast("Please enter a valid 10-digit +91 mobile number")
             return
         }
-        val cleanUpi = rawUpiId.trim()
+        val cleanUpi = rawUpiId.trim().lowercase()
         if (cleanUpi.isNotEmpty() && !isValidUpiId(cleanUpi)) {
             showToast("Enter a valid UPI ID (e.g. name@okicici) or leave blank")
             return
@@ -256,7 +256,8 @@ class HisaabViewModel(
                 }
                 onComplete()
             }.onFailure { err ->
-                showToast("Could not save profile: ${err.localizedMessage ?: "Try again"}")
+                _needsProfileCompletion.value = true
+                showToast(err.message ?: "Could not save profile. Please try again.")
             }
         }
     }
@@ -296,13 +297,13 @@ class HisaabViewModel(
             showToast("Please enter a valid 10-digit +91 mobile number")
             return
         }
-        val cleanUpi = upiId.trim()
+        val cleanUpi = upiId.trim().lowercase()
         if (cleanUpi.isNotEmpty() && !isValidUpiId(cleanUpi)) {
             showToast("Invalid UPI ID — must contain '@' (e.g. name@okicici)")
             return
         }
         val finalPhone = normalizedPhone ?: _profile.value.phone
-        val updated = _profile.value.copy(
+        val candidateProfile = _profile.value.copy(
             name = cleanName,
             phone = finalPhone,
             upiId = cleanUpi,
@@ -311,26 +312,32 @@ class HisaabViewModel(
             whatsappReminders = whatsappReminders,
             updatedAt = System.currentTimeMillis()
         )
-        _profile.value = updated
 
         val uid = auth.currentUser?.uid
         if (uid != null) {
             viewModelScope.launch {
-                repository.saveUserProfile(updated)
-                if (normalizedPhone != null) {
-                    val migrated = repository.migratePlaceholderToRealUser(
-                        realUid = uid,
-                        realName = cleanName,
-                        realUpiId = cleanUpi,
-                        rawPhone = normalizedPhone
-                    ).getOrDefault(0)
-                    if (migrated > 0) {
-                        showToast("Profile updated & auto-linked $migrated group(s)!")
-                        return@launch
+                val saveRes = repository.saveUserProfile(candidateProfile)
+                saveRes.onSuccess { saved ->
+                    _profile.value = saved
+                    if (normalizedPhone != null) {
+                        val migrated = repository.migratePlaceholderToRealUser(
+                            realUid = uid,
+                            realName = saved.name,
+                            realUpiId = saved.upiId,
+                            rawPhone = normalizedPhone
+                        ).getOrDefault(0)
+                        if (migrated > 0) {
+                            showToast("Profile updated & auto-linked $migrated group(s)!")
+                            return@onSuccess
+                        }
                     }
+                    showToast("Profile & language updated (${saved.language})")
+                }.onFailure { err ->
+                    showToast(err.message ?: "Could not update profile")
                 }
-                showToast("Profile & language updated (${updated.language})")
             }
+        } else {
+            _profile.value = candidateProfile
         }
     }
 
@@ -898,15 +905,20 @@ class HisaabViewModel(
 
     fun deleteAccountAndWipeData(onComplete: () -> Unit) {
         viewModelScope.launch {
-            repository.deleteAccountCompletely()
+            firestoreListenersJob?.cancel()
+            val result = repository.deleteAccountCompletely()
+            val message = result.getOrDefault("Profile deleted. Please sign in again if you want to remove Google auth link.")
+            _currentUserId.value = ""
             _isLoggedIn.value = false
             _needsProfileCompletion.value = false
+            _profile.value = SampleDataSeeder.emptyProfile("")
             _groups.value = emptyList()
             _expenses.value = emptyList()
             _settlements.value = emptyList()
             _activities.value = emptyList()
             _notifications.value = emptyList()
-            showToast("Your Hisaab account and data have been permanently deleted.")
+            _lastSettlementReceipt.value = null
+            showToast(message)
             onComplete()
         }
     }

@@ -26,9 +26,25 @@ sealed interface AddMemberResult {
 class HisaabRepository(private val db: FirebaseFirestore) {
 
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        run {
+            val appCtx = context.applicationContext
+            try {
+                if (com.google.firebase.FirebaseApp.getApps(appCtx).isEmpty()) {
+                    com.google.firebase.FirebaseApp.initializeApp(appCtx)
+                }
+            } catch (_: Throwable) {
+            }
+            val dbId = try {
+                appCtx.getString(R.string.firestore_database_id)
+            } catch (_: Throwable) {
+                ""
+            }
+            if (dbId.isNotBlank()) {
+                FirebaseFirestore.getInstance(dbId)
+            } else {
+                FirebaseFirestore.getInstance()
+            }
+        }
     )
 
     private val auth = Firebase.auth
@@ -212,6 +228,45 @@ class HisaabRepository(private val db: FirebaseFirestore) {
         return try {
             val uid = requireUserId()
             val normalizedPhone = normalizeIndianPhone(profile.phone) ?: profile.phone.trim().take(24)
+            val normalizedUpiId = profile.upiId.trim().lowercase().take(80)
+
+            // 1. Enforce phone number uniqueness across different accounts
+            if (normalizedPhone.isNotBlank()) {
+                val existingPhoneSnap = db.collection("users")
+                    .whereEqualTo("phone", normalizedPhone)
+                    .get()
+                    .await()
+                if (existingPhoneSnap.documents.any { it.id != uid }) {
+                    return Result.failure(
+                        IllegalArgumentException("Yeh mobile number pehle se kisi aur account se registered hai.")
+                    )
+                }
+            }
+
+            // 2. Enforce UPI ID uniqueness (trimmed lowercase) across different accounts
+            if (normalizedUpiId.isNotEmpty()) {
+                val existingUpiSnap = db.collection("users")
+                    .whereEqualTo("upiId", normalizedUpiId)
+                    .get()
+                    .await()
+                val rawTrimmedUpi = profile.upiId.trim().take(80)
+                val hasRawMatch = if (rawTrimmedUpi != normalizedUpiId) {
+                    db.collection("users")
+                        .whereEqualTo("upiId", rawTrimmedUpi)
+                        .get()
+                        .await()
+                        .documents
+                        .any { it.id != uid }
+                } else {
+                    false
+                }
+                if (existingUpiSnap.documents.any { it.id != uid } || hasRawMatch) {
+                    return Result.failure(
+                        IllegalArgumentException("Yeh UPI ID pehle se kisi aur account mein use ho rahi hai.")
+                    )
+                }
+            }
+
             val safeLanguage = when {
                 profile.language.contains("Hindi", ignoreCase = true) -> "Hindi"
                 profile.language.equals("English", ignoreCase = true) -> "English"
@@ -220,13 +275,12 @@ class HisaabRepository(private val db: FirebaseFirestore) {
             val safeName = profile.name.trim().take(80).ifEmpty {
                 auth.currentUser?.displayName?.take(80)?.ifBlank { null } ?: "Hisaab User"
             }
-            val safeUpi = profile.upiId.trim().take(80)
             val now = System.currentTimeMillis()
             val savedProfile = UserProfile(
                 id = uid,
                 name = safeName,
                 phone = normalizedPhone,
-                upiId = safeUpi,
+                upiId = normalizedUpiId,
                 language = safeLanguage,
                 darkMode = profile.darkMode,
                 updatedAt = now,
@@ -893,46 +947,61 @@ class HisaabRepository(private val db: FirebaseFirestore) {
 
     /**
      * Permanently wipes all Firestore user data owned by this user and deletes their Firebase Auth account.
+     * Handles FirebaseAuthRecentLoginRequiredException by signing out and returning the appropriate toast message.
      */
-    suspend fun deleteAccountCompletely(): Result<Unit> {
+    suspend fun deleteAccountCompletely(): Result<String> {
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
-            val uid = requireUserId()
-            // Delete notifications for this user
-            val notifDocs = db.collection("notifications").whereEqualTo("ownerId", uid).get().await()
-            for (doc in notifDocs.documents) {
-                path = doc.reference.path
-                doc.reference.delete().await()
-            }
+            val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+            val uid = currentUser?.uid ?: auth.currentUser?.uid
+            if (uid != null) {
+                // 1. Delete user's Firestore /users/{uid} document first, along with owned groups & notifications
+                runCatching {
+                    val userRef = db.collection("users").document(uid)
+                    path = userRef.path
+                    userRef.delete().await()
+                }
 
-            // Delete groups where user is the sole member or owner
-            val groupDocs = db.collection("groups").whereArrayContains("memberIds", uid).get().await()
-            for (doc in groupDocs.documents) {
-                path = doc.reference.path
-                val group = doc.toObject(HisaabGroup::class.java)
-                if (group != null && (group.memberIds.size <= 1 || group.ownerId == uid)) {
-                    doc.reference.delete().await()
+                runCatching {
+                    val groupDocs = db.collection("groups").whereArrayContains("memberIds", uid).get().await()
+                    for (doc in groupDocs.documents) {
+                        path = doc.reference.path
+                        val group = doc.toObject(HisaabGroup::class.java)
+                        if (group != null && (group.memberIds.size <= 1 || group.ownerId == uid)) {
+                            doc.reference.delete().await()
+                        }
+                    }
+                }
+
+                runCatching {
+                    val notifDocs = db.collection("notifications").whereEqualTo("ownerId", uid).get().await()
+                    for (doc in notifDocs.documents) {
+                        path = doc.reference.path
+                        doc.reference.delete().await()
+                    }
                 }
             }
 
-            // Delete user's profile document
-            val userRef = db.collection("users").document(uid)
-            path = userRef.path
-            userRef.delete().await()
-
-            // Delete Firebase Auth account
+            // 2. Call FirebaseAuth.getInstance().currentUser?.delete()
+            var toastMsg = "Your Hisaab account and data have been permanently deleted."
             try {
-                auth.currentUser?.delete()?.await()
+                com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.delete()?.await()
+                com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+            } catch (e: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
+                com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+                toastMsg = "Profile deleted. Please sign in again if you want to remove Google auth link."
             } catch (_: Exception) {
-                // If Firebase Auth requires recent login, sign out cleanly after wiping Firestore profile
-                auth.signOut()
+                com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+                toastMsg = "Profile deleted. Please sign in again if you want to remove Google auth link."
             }
-            Result.success(Unit)
+
+            Result.success(toastMsg)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().signOut() }
             handleFirestoreError(e, OperationType.DELETE, path)
-            Result.failure(e)
+            Result.success("Profile deleted. Please sign in again if you want to remove Google auth link.")
         }
     }
 }

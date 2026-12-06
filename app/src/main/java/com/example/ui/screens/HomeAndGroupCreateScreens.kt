@@ -1254,7 +1254,7 @@ fun AddMembersScreen(
                     HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
                     Text(
-                        text = "DEEP LINK: $inviteLink",
+                        text = "DEEP LINK: $inviteLink\nAPK DOWNLOAD: https://github.com",
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FiraCodeFontFamily),
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -1266,12 +1266,10 @@ fun AddMembersScreen(
                         // Share via WhatsApp / Android Share Sheet
                         Button(
                             onClick = {
+                                val fullInviteText = "Join our '${group.name}' group on Hisaab (Hisaab kitaab, bina jhagde ke)!\n6-Digit Invite Code: $sixCharCode\nTap to join in app: $inviteLink\nDirect APK Download: https://github.com"
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(
-                                        Intent.EXTRA_TEXT,
-                                        "Join our '${group.name}' group on Hisaab (Hisaab kitaab, bina jhagde ke)!\n6-Digit Invite Code: $sixCharCode\nTap to join in app: $inviteLink"
-                                    )
+                                    putExtra(Intent.EXTRA_TEXT, fullInviteText)
                                 }
                                 context.startActivity(Intent.createChooser(sendIntent, "Share Hisaab Invite"))
                             },
@@ -1303,9 +1301,10 @@ fun AddMembersScreen(
                         // Copy Link
                         OutlinedButton(
                             onClick = {
+                                val fullInviteText = "Join our '${group.name}' group on Hisaab!\n6-Digit Invite Code: $sixCharCode\nTap to join in app: $inviteLink\nDirect APK Download: https://github.com"
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("Hisaab Invite", inviteLink))
-                                onShowMessage("Deep link $inviteLink copied!")
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Hisaab Invite", fullInviteText))
+                                onShowMessage("Invite code $sixCharCode & link copied!")
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -1626,11 +1625,43 @@ fun AddMembersScreen(
                     }
 
                     Text(
-                        text = inviteLink,
+                        text = "$inviteLink\nDirect APK Download: https://github.com",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FiraCodeFontFamily),
                         color = MaterialTheme.colorScheme.secondary,
                         textAlign = TextAlign.Center
                     )
+
+                    OutlinedButton(
+                        onClick = {
+                            val fullInviteText = "Join our '${group.name}' group on Hisaab (Hisaab kitaab, bina jhagde ke)!\n6-Digit Invite Code: $sixCharCode\nTap to join in app: $inviteLink\nDirect APK Download: https://github.com"
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, fullInviteText)
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, "Share Hisaab Invite"))
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .testTag("qr_dialog_share_whatsapp_button"),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share Invite",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Share Invite on WhatsApp",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
 
                     Button(
                         onClick = { showQrDialog = false },

@@ -222,7 +222,8 @@ fun GroupBalancesTabContent(
                                 isYouReceiver && settlement.fromMember.isPlaceholder -> {
                                     OutlinedButton(
                                         onClick = {
-                                            val msg = "Hi ${settlement.fromMember.name}, humara '${group.name}' ka hisaab ${DebtSimplifier.formatRupees(settlement.amount)} baaki hai. Join Hisaab with your +91 number to view & settle via UPI — Hisaab kitaab, bina jhagde ke!"
+                                            val code6 = group.sixCharInviteCode
+                                            val msg = "Hi ${settlement.fromMember.name}, humara '${group.name}' ka hisaab ${DebtSimplifier.formatRupees(settlement.amount)} baaki hai.\n6-Digit Invite Code: $code6\nTap to join in app: hisaab://join?code=$code6\nDirect APK Download: https://github.com\n— Hisaab kitaab, bina jhagde ke!"
                                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                                 type = "text/plain"
                                                 putExtra(Intent.EXTRA_TEXT, msg)
@@ -830,7 +831,8 @@ fun SettleUpScreen(
                         } else {
                             ""
                         }
-                        val requestMsg = "Hi ${fromMember.name}, a friendly reminder from Hisaab (${currentGroup.name}): ${DebtSimplifier.formatRupees(numericAmount)} is due to ${toMember.name}.$upiLine\n— Hisaab kitaab, bina jhagde ke"
+                        val code6 = currentGroup.sixCharInviteCode
+                        val requestMsg = "Hi ${fromMember.name}, a friendly reminder from Hisaab (${currentGroup.name}): ${DebtSimplifier.formatRupees(numericAmount)} is due to ${toMember.name}.$upiLine\n6-Digit Invite Code: $code6\nTap to join in app: hisaab://join?code=$code6\nDirect APK Download: https://github.com\n— Hisaab kitaab, bina jhagde ke"
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, requestMsg)

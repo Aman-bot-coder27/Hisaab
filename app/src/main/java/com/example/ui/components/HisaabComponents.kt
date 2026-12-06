@@ -409,9 +409,28 @@ private suspend fun authenticateWithOption(context: Context, option: androidx.cr
     return false
 }
 
+private fun resolveWebClientIdSafely(context: Context): String {
+    return try {
+        val direct = runCatching { context.getString(R.string.default_web_client_id) }.getOrNull()
+        if (!direct.isNullOrBlank()) {
+            direct
+        } else {
+            val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+            if (resId != 0) context.getString(resId) else ""
+        }
+    } catch (t: Throwable) {
+        Log.e(AUTH_TAG, "Failed to resolve default_web_client_id safely", t)
+        ""
+    }
+}
+
 suspend fun attemptAutoSignIn(context: Context): Boolean {
     return try {
-        val webClientId = context.getString(R.string.default_web_client_id)
+        val webClientId = resolveWebClientIdSafely(context)
+        if (webClientId.isBlank()) {
+            Log.w(AUTH_TAG, "default_web_client_id is blank; skipping silent sign-in.")
+            return false
+        }
         val googleIdOption = GetGoogleIdOption.Builder()
             .setServerClientId(webClientId)
             .setFilterByAuthorizedAccounts(true)
@@ -425,40 +444,48 @@ suspend fun attemptAutoSignIn(context: Context): Boolean {
         false
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
-        Log.e(AUTH_TAG, "Silent sign-in failed", e)
+    } catch (t: Throwable) {
+        Log.e(AUTH_TAG, "Silent sign-in failed", t)
         false
     }
 }
 
 suspend fun onGoogleSignInClicked(context: Context, onError: (String) -> Unit = {}): Boolean {
     return try {
-        val webClientId = context.getString(R.string.default_web_client_id)
+        val webClientId = resolveWebClientIdSafely(context)
+        if (webClientId.isBlank()) {
+            onError("Google Sign-In client ID (default_web_client_id) is unavailable.")
+            return false
+        }
         val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId).build()
         authenticateWithOption(context, signInWithGoogleOption)
     } catch (e: GetCredentialCancellationException) {
         false
     } catch (e: NoCredentialException) {
         Log.e(AUTH_TAG, "No Google accounts available on device", e)
-        onError("No Google account found on this device. You can also continue with +91 OTP above.")
+        onError("No Google account found on this device. Add a Google account in device settings.")
         false
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
-        Log.e(AUTH_TAG, "Interactive Google Sign-In failed", e)
-        onError("Google Sign-In failed: ${e.localizedMessage ?: "Try +91 OTP"}")
+    } catch (t: Throwable) {
+        Log.e(AUTH_TAG, "Interactive Google Sign-In failed", t)
+        onError("Google Sign-In failed: ${t.localizedMessage ?: "Check Google account settings"}")
         false
     }
 }
 
 suspend fun signOutGoogleAndFirebase(context: Context) {
     withContext(NonCancellable) {
-        FirebaseAuth.getInstance().signOut()
+        try {
+            FirebaseAuth.getInstance().signOut()
+        } catch (t: Throwable) {
+            Log.e(AUTH_TAG, "Failed to sign out FirebaseAuth", t)
+        }
         try {
             val credentialManager = CredentialManager.create(context)
             credentialManager.clearCredentialState(ClearCredentialStateRequest())
-        } catch (e: Exception) {
-            Log.e(AUTH_TAG, "Failed to clear credential manager state", e)
+        } catch (t: Throwable) {
+            Log.e(AUTH_TAG, "Failed to clear credential manager state", t)
         }
     }
 }

@@ -2,10 +2,12 @@ package com.example
 
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -59,7 +61,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        configureAppCheck(this, intent)
+        try {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this)
+            }
+            configureAppCheck(this, intent)
+        } catch (t: Throwable) {
+            Log.e("MainActivity", "Safe fallback: FirebaseApp.initializeApp or configureAppCheck failed", t)
+        }
         enableEdgeToEdge()
         extractDeepLinkInviteCode(intent)?.let { incomingDeepLinkCode.value = it }
 
@@ -237,10 +246,12 @@ fun HisaabAppRoot(
                                 hisaabViewModel.completeRegistrationAndLinkPlaceholders(
                                     rawName = fullName,
                                     rawPhone = rawPhone,
-                                    rawUpiId = upiId
+                                    rawUpiId = upiId,
+                                    onComplete = {
+                                        navStack.clear()
+                                        navStack.add(HisaabDestination.MainTabs)
+                                    }
                                 )
-                                navStack.clear()
-                                navStack.add(HisaabDestination.MainTabs)
                             },
                             onShowMessage = { hisaabViewModel.showToast(it) }
                         )

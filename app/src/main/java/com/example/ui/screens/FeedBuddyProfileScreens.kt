@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.*
 import com.example.ui.components.*
@@ -913,69 +914,93 @@ fun ProfileAndSettingsScreen(
         ) {
             // User Identity Card
             HisaabCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        MemberAvatar(
-                            initials = profile.avatarInitials,
-                            size = 54.dp,
-                            accentIndex = 0
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column {
-                            Text(
-                                text = profile.name.ifBlank { "Hisaab User" },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            MemberAvatar(
+                                initials = profile.avatarInitials,
+                                size = 54.dp,
+                                accentIndex = 0
                             )
-                            Text(
-                                text = formatIndianPhoneDisplay(profile.phone).ifBlank { "No +91 phone linked" },
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FiraCodeFontFamily),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(MaterialTheme.colorScheme.secondaryContainer)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column {
                                 Text(
-                                    text = "UPI: ${profile.upiId.ifBlank { "Not configured" }}",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = FiraCodeFontFamily,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = MaterialTheme.colorScheme.secondary
+                                    text = profile.name.ifBlank { "Hisaab User" },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = formatIndianPhoneDisplay(profile.phone).ifBlank { "No +91 phone linked" },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FiraCodeFontFamily),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                editName = profile.name
+                                editPhone = profile.phone
+                                editUpi = profile.upiId
+                                editLanguage = profile.language.ifBlank { "Hinglish" }
+                                showEditModal = true
+                            },
+                            modifier = Modifier.testTag("edit_profile_button"),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Edit",
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
 
-                    OutlinedButton(
-                        onClick = { showEditModal = true },
-                        modifier = Modifier.testTag("edit_profile_button"),
-                        shape = RoundedCornerShape(8.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Edit",
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Edit",
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "UPI: ${profile.upiId.ifBlank { "Not configured" }}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FiraCodeFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -987,7 +1012,7 @@ fun ProfileAndSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "${strings.appLanguageLabel.uppercase()} (LIVE COMPOSITIONLOCAL)",
+                        text = strings.appLanguageLabel.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1337,10 +1362,7 @@ fun ProfileAndSettingsScreen(
                 Button(
                     onClick = {
                         showDeleteAccountModal = false
-                        coroutineScope.launch {
-                            onDeleteAccountPermanently()
-                            signOutGoogleAndFirebase(context)
-                        }
+                        onDeleteAccountPermanently()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = HisaabColors.error)
                 ) {
