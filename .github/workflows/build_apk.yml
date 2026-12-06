@@ -12,11 +12,24 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Generate Debug Keystore
+      - name: Generate Debug Keystore & Ensure Web Client ID
         run: |
           keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           cp debug.keystore app/debug.keystore || true
           keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
+          python3 -c '
+          import json, os
+          p = "app/google-services.json"
+          if os.path.exists(p):
+              d = json.load(open(p))
+              c = d["client"][0]
+              has_web = any(o.get("client_type") == 3 for o in c.get("oauth_client", []))
+              if not has_web:
+                  proj_num = d["project_info"]["project_number"]
+                  c.setdefault("oauth_client", []).append({"client_id": f"{proj_num}https://googleusercontent.com", "client_type": 3})
+                  json.dump(d, open(p, "w"), indent=2)
+          '
+          
       - run: chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
