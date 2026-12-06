@@ -457,20 +457,25 @@ fun SettleUpScreen(
     val currentGroup = groups.find { it.id == selectedGroupId } ?: groups.first()
     val members = currentGroup.parsedMembers()
 
+    val hasEnoughMembers = members.size >= 2
+
     var fromMemberId by remember(currentGroup) {
         mutableStateOf(
-            initialFromMemberId
+            initialFromMemberId?.takeIf { members.any { m -> m.id == it } }
                 ?: members.firstOrNull { it.id == currentUserId }?.id
                 ?: members.firstOrNull()?.id
                 ?: currentUserId
         )
     }
     var toMemberId by remember(currentGroup) {
-        mutableStateOf(
-            initialToMemberId
-                ?: members.firstOrNull { it.id != fromMemberId }?.id
-                ?: fromMemberId
-        )
+        val initialFrom = initialFromMemberId?.takeIf { members.any { m -> m.id == it } }
+            ?: members.firstOrNull { it.id == currentUserId }?.id
+            ?: members.firstOrNull()?.id
+            ?: currentUserId
+        val distinctTo = initialToMemberId?.takeIf { it != initialFrom && members.any { m -> m.id == it } }
+            ?: members.firstOrNull { it.id != initialFrom }?.id
+            ?: initialFrom
+        mutableStateOf(distinctTo)
     }
     var amountInput by remember {
         mutableStateOf((initialAmount ?: 500L).toString())
@@ -486,12 +491,13 @@ fun SettleUpScreen(
     val fromMember = members.find { it.id == fromMemberId }
         ?: members.firstOrNull()
         ?: GroupMember(id = currentUserId, name = "You")
-    val toMember = members.find { it.id == toMemberId }
-        ?: members.lastOrNull()
-        ?: fromMember
+    val toMember = members.find { it.id == toMemberId && it.id != fromMember.id }
+        ?: members.firstOrNull { it.id != fromMember.id }
+        ?: GroupMember(id = "no_friend_in_group", name = "No friend added", isPlaceholder = true)
+    val isDistinctTransfer = hasEnoughMembers && fromMember.id != toMember.id
     val numericAmount = amountInput.toLongOrNull() ?: 0L
     val isPayerCurrentUser = fromMember.id == currentUserId
-    val canPayViaUpi = isPayerCurrentUser && toMember.hasValidUpi && numericAmount > 0L
+    val canPayViaUpi = isDistinctTransfer && isPayerCurrentUser && toMember.hasValidUpi && numericAmount > 0L
 
     // Real Android UPI Intent ActivityResultLauncher — only marks settled after return
     val upiPaymentLauncher = rememberLauncherForActivityResult(
@@ -709,8 +715,25 @@ fun SettleUpScreen(
                 }
             }
 
+            if (!hasEnoughMembers) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(HisaabColors.warningContainer)
+                        .padding(12.dp)
+                        .testTag("settle_up_need_friend_banner")
+                ) {
+                    Text(
+                        text = "Add at least one friend to the group to settle up.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = HisaabColors.warning
+                    )
+                }
+            }
+
             if (isPayerCurrentUser) {
-                if (!toMember.hasValidUpi) {
+                if (hasEnoughMembers && !toMember.hasValidUpi) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -730,9 +753,13 @@ fun SettleUpScreen(
                     }
                 }
 
-                // Real UPI Intent Button (shown & enabled ONLY when payer.id == currentUser.uid and recipient.upiId contains '@')
+                // Real UPI Intent Button (shown & enabled ONLY when payer.id == currentUser.uid, recipient != payer, and recipient.upiId contains '@')
                 Button(
                     onClick = {
+                        if (!hasEnoughMembers || fromMember.id == toMember.id) {
+                            onShowMessage("Add at least one friend to the group to settle up.")
+                            return@Button
+                        }
                         if (numericAmount <= 0L) {
                             onShowMessage("Enter an amount greater than ₹0")
                             return@Button
@@ -772,7 +799,7 @@ fun SettleUpScreen(
                     Icon(imageVector = Icons.Default.QrCodeScanner, contentDescription = "UPI")
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (toMember.hasValidUpi) {
+                        text = if (hasEnoughMembers && toMember.hasValidUpi) {
                             "Pay ${DebtSimplifier.formatRupees(numericAmount)} via UPI (${toMember.upiId})"
                         } else {
                             "Pay via UPI (Requires recipient UPI ID)"
@@ -786,6 +813,10 @@ fun SettleUpScreen(
                 // Separate Record Cash Payment Button
                 OutlinedButton(
                     onClick = {
+                        if (!hasEnoughMembers || fromMember.id == toMember.id) {
+                            onShowMessage("Add at least one friend to the group to settle up.")
+                            return@OutlinedButton
+                        }
                         if (numericAmount <= 0L) {
                             onShowMessage("Enter an amount greater than ₹0")
                             return@OutlinedButton
@@ -801,6 +832,7 @@ fun SettleUpScreen(
                         )
                         onSettlementRecorded(recorded)
                     },
+                    enabled = isDistinctTransfer && numericAmount > 0L,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -822,6 +854,10 @@ fun SettleUpScreen(
                 // Hide "Pay via UPI" completely and show "Send Payment Request via WhatsApp" + "Mark Cash Received"
                 Button(
                     onClick = {
+                        if (!hasEnoughMembers || fromMember.id == toMember.id) {
+                            onShowMessage("Add at least one friend to the group to settle up.")
+                            return@Button
+                        }
                         if (numericAmount <= 0L) {
                             onShowMessage("Enter an amount greater than ₹0")
                             return@Button
@@ -839,6 +875,7 @@ fun SettleUpScreen(
                         }
                         context.startActivity(Intent.createChooser(sendIntent, "Send Payment Request"))
                     },
+                    enabled = isDistinctTransfer && numericAmount > 0L,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -861,6 +898,10 @@ fun SettleUpScreen(
 
                 OutlinedButton(
                     onClick = {
+                        if (!hasEnoughMembers || fromMember.id == toMember.id) {
+                            onShowMessage("Add at least one friend to the group to settle up.")
+                            return@OutlinedButton
+                        }
                         if (numericAmount <= 0L) {
                             onShowMessage("Enter an amount greater than ₹0")
                             return@OutlinedButton
@@ -876,6 +917,7 @@ fun SettleUpScreen(
                         )
                         onSettlementRecorded(recorded)
                     },
+                    enabled = isDistinctTransfer && numericAmount > 0L,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -1000,14 +1042,20 @@ fun SettleUpScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    val previousFromId = fromMember.id
                                     fromMemberId = m.id
+                                    if (toMember.id == m.id) {
+                                        toMemberId = members.firstOrNull { it.id == previousFromId && it.id != m.id }?.id
+                                            ?: members.firstOrNull { it.id != m.id }?.id
+                                            ?: m.id
+                                    }
                                     showFromDialog = false
                                 }
                                 .padding(10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(m.name, style = MaterialTheme.typography.titleSmall)
-                            if (m.id == fromMemberId) {
+                            if (m.id == fromMember.id) {
                                 Icon(Icons.Default.Check, contentDescription = "Selected")
                             }
                         }
@@ -1031,7 +1079,13 @@ fun SettleUpScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    val previousToId = toMember.id
                                     toMemberId = m.id
+                                    if (fromMember.id == m.id) {
+                                        fromMemberId = members.firstOrNull { it.id == previousToId && it.id != m.id }?.id
+                                            ?: members.firstOrNull { it.id != m.id }?.id
+                                            ?: m.id
+                                    }
                                     showToDialog = false
                                 }
                                 .padding(10.dp),
@@ -1041,7 +1095,7 @@ fun SettleUpScreen(
                                 text = if (m.hasValidUpi) "${m.name} (${m.upiId})" else "${m.name} (Cash only)",
                                 style = MaterialTheme.typography.titleSmall
                             )
-                            if (m.id == toMemberId) {
+                            if (m.id == toMember.id) {
                                 Icon(Icons.Default.Check, contentDescription = "Selected")
                             }
                         }
