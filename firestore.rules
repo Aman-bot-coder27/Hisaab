@@ -23,6 +23,15 @@ service cloud.firestore {
         (request.auth.uid in memberIds || userPlaceholderToken() in memberIds);
     }
 
+    function isJoiningGroup() {
+      return isSignedIn() &&
+        request.auth.uid in request.resource.data.memberIds &&
+        request.resource.data.inviteCode == resource.data.inviteCode &&
+        request.resource.data.name == resource.data.name &&
+        request.resource.data.category == resource.data.category &&
+        request.resource.data.createdAt == resource.data.createdAt;
+    }
+
     function isValidUserProfile(data) {
       return data.keys().hasAll(['id', 'name', 'phone', 'upiId', 'language', 'darkMode', 'updatedAt']) &&
         data.keys().hasOnly(['id', 'name', 'phone', 'upiId', 'language', 'darkMode', 'updatedAt']) &&
@@ -159,18 +168,17 @@ service cloud.firestore {
     }
 
     match /groups/{groupId} {
-      allow read: if isMemberOrPlaceholder(resource.data.memberIds);
+      allow read: if isSignedIn();
       allow create: if isSignedIn() &&
         isValidGroup(request.resource.data) &&
         request.resource.data.id == groupId &&
         request.resource.data.ownerId == request.auth.uid &&
         request.auth.uid in request.resource.data.memberIds;
       allow update: if isSignedIn() &&
-        isMemberOrPlaceholder(resource.data.memberIds) &&
         isValidGroup(request.resource.data) &&
         request.resource.data.id == groupId &&
         request.resource.data.ownerId == resource.data.ownerId &&
-        request.auth.uid in request.resource.data.memberIds;
+        (isMemberOrPlaceholder(resource.data.memberIds) || isJoiningGroup());
       allow delete: if isSignedIn() && isMemberOrPlaceholder(resource.data.memberIds);
     }
 
@@ -223,12 +231,12 @@ service cloud.firestore {
         isValidNotification(request.resource.data) &&
         request.resource.data.id == notificationId &&
         request.resource.data.senderId == request.auth.uid;
+      allow delete: if isSignedIn() &&
+        (resource.data.ownerId == request.auth.uid || resource.data.senderId == request.auth.uid);
       allow update: if isSignedIn() &&
         resource.data.ownerId == request.auth.uid &&
         isValidNotification(request.resource.data) &&
         request.resource.data.id == notificationId;
-      allow delete: if isSignedIn() &&
-        (resource.data.ownerId == request.auth.uid || resource.data.senderId == request.auth.uid);
     }
   }
 }

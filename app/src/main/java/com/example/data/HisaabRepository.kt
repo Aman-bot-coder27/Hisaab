@@ -534,6 +534,7 @@ class HisaabRepository(private val db: FirebaseFirestore) {
             val parsedMembers = group.parsedMembers()
             val memberIds = parsedMembers.map { it.id }.ifEmpty { listOf(uid) }.distinct()
             val now = System.currentTimeMillis()
+            val code6 = group.sixCharInviteCode
 
             docRef.set(
                 mapOf(
@@ -542,7 +543,7 @@ class HisaabRepository(private val db: FirebaseFirestore) {
                     "name" to group.name.trim().take(80).ifEmpty { "New Group" },
                     "category" to group.category.take(40).ifEmpty { "Trip" },
                     "emoji" to group.emoji.take(16).ifEmpty { "flight_takeoff" },
-                    "inviteCode" to group.inviteCode.take(32).ifEmpty { "HISAAB-${docId.takeLast(5).uppercase()}" },
+                    "inviteCode" to code6,
                     "simplifyDebts" to group.simplifyDebts,
                     "defaultSplitType" to toFirestoreSplitType(group.defaultSplitType),
                     "memberIds" to memberIds,
@@ -557,6 +558,128 @@ class HisaabRepository(private val db: FirebaseFirestore) {
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docPath)
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Looks up a group by its 6-character uppercase alphanumeric `inviteCode` (e.g. `KOT482`)
+     * or `hisaab://join?code=KOT482` deep link, adds the signed-in user (or claims their
+     * existing `+91` placeholder entry), and returns the joined group.
+     */
+    suspend fun joinGroupByInviteCode(
+        rawCode: String,
+        userProfile: UserProfile
+    ): JoinGroupResult {
+        val code = normalizeInviteCode(rawCode)
+        if (code.length < 4) {
+            return JoinGroupResult.InvalidCode("Please enter a valid 6-digit invite code (e.g. KOT482)")
+        }
+        var path = "groups"
+        return try {
+            val uid = requireUserId()
+            var snap = db.collection("groups")
+                .whereEqualTo("inviteCode", code)
+                .limit(1)
+                .get()
+                .await()
+
+            if (snap.isEmpty) {
+                snap = db.collection("groups")
+                    .whereEqualTo("inviteCode", "HISAAB-$code")
+                    .limit(1)
+                    .get()
+                    .await()
+            }
+
+            val groupDoc = snap.documents.firstOrNull()
+                ?: return JoinGroupResult.NotFound("No group found with invite code '$code'")
+
+            path = groupDoc.reference.path
+            val group = groupDoc.toObject(HisaabGroup::class.java)
+                ?: return JoinGroupResult.NotFound("Could not load group for code '$code'")
+
+            val existingMembers = group.parsedMembers()
+            if (uid in group.memberIds && existingMembers.any { it.id == uid }) {
+                return JoinGroupResult.AlreadyMember(group)
+            }
+
+            val normalizedUserPhone = normalizeIndianPhone(userProfile.phone)
+            val placeholderId = normalizedUserPhone?.let { "placeholder_$it" }
+            val displayName = userProfile.name.trim().ifBlank {
+                auth.currentUser?.displayName?.ifBlank { null } ?: "Hisaab Member"
+            }
+
+            val hadPlaceholder = placeholderId != null &&
+                (placeholderId in group.memberIds || existingMembers.any {
+                    it.id == placeholderId || (normalizedUserPhone != null && normalizeIndianPhone(it.phone) == normalizedUserPhone)
+                })
+
+            val updatedMembers = if (hadPlaceholder) {
+                existingMembers.map { m ->
+                    val mNormPhone = normalizeIndianPhone(m.phone)
+                    if (m.id == placeholderId || (normalizedUserPhone != null && mNormPhone == normalizedUserPhone)) {
+                        GroupMember(
+                            id = uid,
+                            name = displayName.ifBlank { m.name },
+                            phone = normalizedUserPhone ?: m.phone,
+                            upiId = userProfile.upiId,
+                            avatarInitials = DebtSimplifier.initialsFor(displayName.ifBlank { m.name }),
+                            role = if (m.role == "Admin") "Admin" else "Member",
+                            avatarColorKey = "secondary",
+                            isPlaceholder = false
+                        )
+                    } else {
+                        m
+                    }
+                }.distinctBy { it.id }
+            } else {
+                val newMember = GroupMember(
+                    id = uid,
+                    name = displayName,
+                    phone = normalizedUserPhone ?: userProfile.phone,
+                    upiId = userProfile.upiId,
+                    avatarInitials = DebtSimplifier.initialsFor(displayName),
+                    role = "Member",
+                    avatarColorKey = "secondary",
+                    isPlaceholder = false
+                )
+                (existingMembers.filterNot { it.id == uid } + newMember)
+            }
+
+            val updatedMemberIds = (group.memberIds.filterNot { it == placeholderId } + uid).distinct()
+            val now = System.currentTimeMillis()
+            val normalizedInviteCode = group.sixCharInviteCode
+            val updatedGroup = group.copy(
+                inviteCode = normalizedInviteCode,
+                memberIds = updatedMemberIds,
+                membersJson = encodeMembersJson(updatedMembers),
+                updatedAt = now
+            )
+
+            groupDoc.reference.update(
+                mapOf(
+                    "inviteCode" to normalizedInviteCode,
+                    "memberIds" to updatedMemberIds,
+                    "membersJson" to updatedGroup.membersJson,
+                    "updatedAt" to now
+                )
+            ).await()
+
+            if (hadPlaceholder && normalizedUserPhone != null) {
+                migratePlaceholderToRealUser(
+                    realUid = uid,
+                    realName = displayName,
+                    realUpiId = userProfile.upiId,
+                    rawPhone = normalizedUserPhone
+                )
+            }
+
+            JoinGroupResult.Joined(updatedGroup)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            JoinGroupResult.Failure(e.localizedMessage ?: "Could not join group")
         }
     }
 

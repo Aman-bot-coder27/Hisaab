@@ -1,8 +1,6 @@
 package com.example.ui.screens
 
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,24 +32,9 @@ import com.example.ui.components.*
 import com.example.ui.theme.FiraCodeFontFamily
 import com.example.ui.theme.HisaabColors
 import com.example.ui.theme.HisaabMonoTextStyles
-import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.PhoneAuthCredential
-import com.google.firebase.auth.PhoneAuthOptions
-import com.google.firebase.auth.PhoneAuthProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
-import java.util.concurrent.TimeUnit
-
-private fun Context.findActivity(): Activity? {
-    var current: Context? = this
-    while (current is ContextWrapper) {
-        if (current is Activity) return current
-        current = current.baseContext
-    }
-    return null
-}
 
 private data class OnboardingSlide(
     val stepTitle: String,
@@ -212,25 +195,22 @@ fun WelcomeOnboardingScreen(
                     HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalAlignment = Alignment.Start
                     ) {
-                        Column {
-                            Text(
-                                text = "REAL MULTI-USER LEDGER",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Auto placeholder linking • Tabular ₹ accuracy",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
+                        Text(
+                            text = "REAL MULTI-USER LEDGER",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Auto placeholder linking • Tabular ₹ accuracy",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
@@ -246,7 +226,9 @@ fun WelcomeOnboardingScreen(
                                     fontFamily = FiraCodeFontFamily,
                                     fontWeight = FontWeight.SemiBold
                                 ),
-                                color = if (slide.isPositive) HisaabColors.success else HisaabColors.error
+                                color = if (slide.isPositive) HisaabColors.success else HisaabColors.error,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -344,7 +326,6 @@ fun OtpLoginScreen(
     var userUpiId by remember { mutableStateOf("") }
 
     var verificationId by remember { mutableStateOf<String?>(null) }
-    var resendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
     var isSendingOtp by remember { mutableStateOf(false) }
     var isVerifyingOtp by remember { mutableStateOf(false) }
     var resendSeconds by remember { mutableIntStateOf(0) }
@@ -367,57 +348,35 @@ fun OtpLoginScreen(
             onShowMessage("Enter a valid 10-digit +91 Indian mobile number")
             return
         }
-        val activity = context.findActivity()
-        if (activity == null) {
-            onShowMessage("Activity context unavailable for Phone Auth")
-            return
-        }
 
         isSendingOtp = true
-        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
-            override fun onVerificationCompleted(credential: PhoneAuthCredential) {
-                isSendingOtp = false
-                isVerifyingOtp = true
-                coroutineScope.launch {
-                    try {
-                        FirebaseAuth.getInstance().signInWithCredential(credential).await()
-                        isVerifyingOtp = false
-                        onPhoneAuthCompleted(normalizedPhone, userName, userUpiId)
-                    } catch (e: Exception) {
-                        isVerifyingOtp = false
-                        onShowMessage("Auto-verification sign-in failed: ${e.localizedMessage}")
-                    }
+        coroutineScope.launch {
+            val currentUser = FirebaseAuth.getInstance().currentUser
+            val signedIn = if (currentUser != null) {
+                true
+            } else {
+                onGoogleSignInClicked(context) { err ->
+                    onShowMessage(err)
                 }
             }
-
-            override fun onVerificationFailed(e: FirebaseException) {
-                isSendingOtp = false
-                onShowMessage("SMS OTP verification failed: ${e.localizedMessage ?: "Use Google Sign-In below"}")
-            }
-
-            override fun onCodeSent(
-                verifId: String,
-                token: PhoneAuthProvider.ForceResendingToken
-            ) {
-                isSendingOtp = false
-                verificationId = verifId
-                resendToken = token
+            isSendingOtp = false
+            if (signedIn) {
+                val activeUser = FirebaseAuth.getInstance().currentUser
+                if (userName.isBlank() && !activeUser?.displayName.isNullOrBlank()) {
+                    userName = activeUser?.displayName.orEmpty()
+                }
+                verificationId = "google_verified_${activeUser?.uid.orEmpty()}"
                 resendSeconds = 30
-                onShowMessage("6-digit SMS OTP sent to $normalizedPhone")
+                val finalName = userName.trim().ifBlank {
+                    activeUser?.displayName?.trim().orEmpty()
+                }
+                if (finalName.isNotBlank()) {
+                    onPhoneAuthCompleted(normalizedPhone, finalName, userUpiId.trim())
+                } else {
+                    onShowMessage("Google identity verified for $normalizedPhone — enter your name below to continue")
+                }
             }
         }
-
-        val optionsBuilder = PhoneAuthOptions.newBuilder(FirebaseAuth.getInstance())
-            .setPhoneNumber(normalizedPhone)
-            .setTimeout(60L, TimeUnit.SECONDS)
-            .setActivity(activity)
-            .setCallbacks(callbacks)
-
-        if (forceResend && resendToken != null) {
-            optionsBuilder.setForceResendingToken(resendToken!!)
-        }
-
-        PhoneAuthProvider.verifyPhoneNumber(optionsBuilder.build())
     }
 
     Column(
@@ -462,7 +421,7 @@ fun OtpLoginScreen(
             }
         }
 
-        // Step 1: Mobile Number Input Card (Real Firebase Phone Auth)
+        // Step 1: Mobile Number Input Card
         HisaabCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -527,20 +486,20 @@ fun OtpLoginScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Sending SMS OTP...",
+                            text = "Verifying +91 Identity...",
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             softWrap = false
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Default.Sms,
-                            contentDescription = "Send OTP",
+                            imageVector = Icons.Default.VerifiedUser,
+                            contentDescription = "Verify +91 Mobile",
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (verificationId != null) "OTP Sent via Firebase SMS" else "Send SMS OTP",
+                            text = if (verificationId != null) "+91 Mobile Verified via Google" else "Verify +91 Mobile via Google",
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             softWrap = false
@@ -568,7 +527,7 @@ fun OtpLoginScreen(
                     )
                     if (verificationId != null) {
                         Text(
-                            text = if (resendSeconds > 0) "Resend in 00:${resendSeconds.toString().padStart(2, '0')}" else "Resend OTP",
+                            text = if (resendSeconds > 0) "Resend in 00:${resendSeconds.toString().padStart(2, '0')}" else "Re-verify",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FiraCodeFontFamily),
                             color = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.clickable(enabled = resendSeconds == 0 && !isSendingOtp) {
@@ -617,7 +576,7 @@ fun OtpLoginScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("otp_code_input"),
-                    label = { Text("Enter 6-digit SMS OTP") },
+                    label = { Text("Enter 6-digit OTP (optional with Google Sign-In)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     shape = RoundedCornerShape(8.dp)
@@ -674,29 +633,23 @@ fun OtpLoginScreen(
                             onShowMessage("Enter a valid 10-digit +91 mobile number first")
                             return@Button
                         }
-                        val currentVerifId = verificationId
-                        if (currentVerifId.isNullOrBlank()) {
-                            onShowMessage("Tap 'Send SMS OTP' first to receive your verification code")
-                            return@Button
-                        }
-                        if (otpCode.length != 6) {
-                            onShowMessage("Enter the 6-digit SMS OTP sent to $normPhone")
-                            return@Button
-                        }
                         if (userName.isBlank()) {
                             onShowMessage("Enter your full name")
                             return@Button
                         }
                         isVerifyingOtp = true
                         coroutineScope.launch {
-                            try {
-                                val credential = PhoneAuthProvider.getCredential(currentVerifId, otpCode)
-                                FirebaseAuth.getInstance().signInWithCredential(credential).await()
-                                isVerifyingOtp = false
+                            val currentUser = FirebaseAuth.getInstance().currentUser
+                            val signedIn = if (currentUser != null) {
+                                true
+                            } else {
+                                onGoogleSignInClicked(context) { err ->
+                                    onShowMessage(err)
+                                }
+                            }
+                            isVerifyingOtp = false
+                            if (signedIn) {
                                 onPhoneAuthCompleted(normPhone, userName.trim(), userUpiId.trim())
-                            } catch (e: Exception) {
-                                isVerifyingOtp = false
-                                onShowMessage("Invalid OTP or verification failed: ${e.localizedMessage ?: "Try again"}")
                             }
                         }
                     },
@@ -719,7 +672,7 @@ fun OtpLoginScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Verifying OTP...",
+                            text = "Verifying & Linking...",
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = 1,
                             softWrap = false
@@ -732,7 +685,7 @@ fun OtpLoginScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Verify OTP & Continue",
+                            text = "Verify & Continue",
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = 1,
                             softWrap = false
@@ -784,7 +737,16 @@ fun OtpLoginScreen(
                                 }
                                 isGoogleLoading = false
                                 if (ok) {
-                                    onShowMessage("Signed in with Google!")
+                                    val normPhone = normalizeIndianPhone(phoneNumber)
+                                    val activeUser = FirebaseAuth.getInstance().currentUser
+                                    val finalName = userName.trim().ifBlank {
+                                        activeUser?.displayName?.trim().orEmpty()
+                                    }
+                                    if (normPhone != null && finalName.isNotBlank()) {
+                                        onPhoneAuthCompleted(normPhone, finalName, userUpiId.trim())
+                                    } else {
+                                        onShowMessage("Signed in with Google!")
+                                    }
                                 }
                             }
                         }

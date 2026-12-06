@@ -93,6 +93,55 @@ data class ExpenseComment(
     val timestampLabel: String = timeLabel.ifBlank { "Just now" }
 )
 
+private const val INVITE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+/**
+ * Generates a unique, uppercase 6-character alphanumeric invite code (e.g. "KOT482").
+ */
+fun generateSixCharInviteCode(seed: String = ""): String {
+    val cleanAlnum = seed.uppercase(Locale.US).filter { it.isLetterOrDigit() }
+    return buildString(6) {
+        for (i in 0 until 6) {
+            val idx = if (cleanAlnum.isNotEmpty()) {
+                val h = (cleanAlnum.hashCode() xor (i * 31 + System.nanoTime().toInt())) and 0x7FFFFFFF
+                h % INVITE_CODE_ALPHABET.length
+            } else {
+                (0 until INVITE_CODE_ALPHABET.length).random()
+            }
+            append(INVITE_CODE_ALPHABET[idx])
+        }
+    }
+}
+
+/**
+ * Normalizes any invite code or deep link input (`KOT482`, `hisaab://join?code=KOT482`, `HISAAB-KOT482`)
+ * into a clean uppercase alphanumeric invite code.
+ */
+fun normalizeInviteCode(rawInput: String): String {
+    val trimmed = rawInput.trim()
+    val fromQuery = if (trimmed.contains("code=", ignoreCase = true)) {
+        trimmed.substringAfter("code=", "").substringBefore("&").trim()
+    } else if (trimmed.contains("/join/", ignoreCase = true)) {
+        trimmed.substringAfterLast("/join/", "").substringBefore("?").trim()
+    } else {
+        trimmed
+    }
+    val withoutPrefix = if (fromQuery.startsWith("HISAAB-", ignoreCase = true)) {
+        fromQuery.substringAfter("-")
+    } else {
+        fromQuery
+    }
+    return withoutPrefix.uppercase(Locale.US).filter { it.isLetterOrDigit() }.take(12)
+}
+
+sealed interface JoinGroupResult {
+    data class Joined(val group: HisaabGroup) : JoinGroupResult
+    data class AlreadyMember(val group: HisaabGroup) : JoinGroupResult
+    data class NotFound(val message: String) : JoinGroupResult
+    data class InvalidCode(val message: String) : JoinGroupResult
+    data class Failure(val message: String) : JoinGroupResult
+}
+
 @Keep
 @IgnoreExtraProperties
 data class HisaabGroup(
@@ -101,7 +150,7 @@ data class HisaabGroup(
     val name: String = "",
     val category: String = "Trip", // "Trip", "Flat", "Office", "Other"
     val emoji: String = "flight_takeoff",
-    val inviteCode: String = "HISAAB",
+    val inviteCode: String = "KOT482",
     val simplifyDebts: Boolean = true,
     val defaultSplitType: String = "EQUAL",
     val memberIds: List<String> = emptyList(),
@@ -114,6 +163,26 @@ data class HisaabGroup(
     val iconName: String get() = emoji
     val members: List<GroupMember> get() = parseMembersJson(membersJson)
     fun parsedMembers(): List<GroupMember> = parseMembersJson(membersJson)
+
+    /**
+     * Always returns a clean 6-character uppercase alphanumeric invite code (e.g., `KOT482`).
+     */
+    val sixCharInviteCode: String
+        get() {
+            val cleaned = normalizeInviteCode(inviteCode)
+            return if (cleaned.length == 6) {
+                cleaned
+            } else {
+                val base = (cleaned + id.uppercase(Locale.US).filter { it.isLetterOrDigit() } + "KOT482")
+                base.take(6)
+            }
+        }
+
+    /**
+     * Deep link URI `hisaab://join?code={inviteCode}` for Share, WhatsApp, Copy, and QR Code.
+     */
+    val deepLinkInviteUri: String
+        get() = "hisaab://join?code=$sixCharInviteCode"
 }
 
 @Keep

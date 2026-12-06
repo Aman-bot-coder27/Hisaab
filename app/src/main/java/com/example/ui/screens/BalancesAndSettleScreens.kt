@@ -29,6 +29,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.*
 import com.example.ui.components.*
@@ -487,7 +489,8 @@ fun SettleUpScreen(
         ?: members.lastOrNull()
         ?: fromMember
     val numericAmount = amountInput.toLongOrNull() ?: 0L
-    val canPayViaUpi = toMember.hasValidUpi && numericAmount > 0L
+    val isPayerCurrentUser = fromMember.id == currentUserId
+    val canPayViaUpi = isPayerCurrentUser && toMember.hasValidUpi && numericAmount > 0L
 
     // Real Android UPI Intent ActivityResultLauncher — only marks settled after return
     val upiPaymentLauncher = rememberLauncherForActivityResult(
@@ -545,31 +548,42 @@ fun SettleUpScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.clickable { showFromDialog = true }
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { showFromDialog = true }
                     ) {
                         MemberAvatar(
                             initials = fromMember.avatarInitials,
                             size = 48.dp,
+                            isPlaceholder = fromMember.isPlaceholder,
                             accentIndex = 0
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = if (fromMember.id == currentUserId) "You (Payer)" else fromMember.name,
-                            style = MaterialTheme.typography.titleSmall
+                            style = MaterialTheme.typography.titleSmall,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Tap to change",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    ) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
@@ -582,17 +596,21 @@ fun SettleUpScreen(
                                 tint = MaterialTheme.colorScheme.secondary
                             )
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = if (toMember.hasValidUpi) "UPI / CASH" else "CASH ONLY",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.secondary
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.clickable { showToDialog = true }
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { showToDialog = true }
                     ) {
                         MemberAvatar(
                             initials = toMember.avatarInitials,
@@ -603,12 +621,18 @@ fun SettleUpScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = if (toMember.id == currentUserId) "You (Recipient)" else toMember.name,
-                            style = MaterialTheme.typography.titleSmall
+                            style = MaterialTheme.typography.titleSmall,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = if (toMember.hasValidUpi) toMember.upiId else "No UPI ID yet",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FiraCodeFontFamily),
-                            color = if (toMember.hasValidUpi) MaterialTheme.colorScheme.secondary else HisaabColors.warning
+                            color = if (toMember.hasValidUpi) MaterialTheme.colorScheme.secondary else HisaabColors.warning,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -684,112 +708,188 @@ fun SettleUpScreen(
                 }
             }
 
-            if (!toMember.hasValidUpi) {
-                Box(
+            if (isPayerCurrentUser) {
+                if (!toMember.hasValidUpi) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(HisaabColors.warningContainer)
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            text = if (toMember.isPlaceholder) {
+                                "${toMember.name} is not registered on Hisaab yet (no UPI ID). Pay via UPI will automatically unlock once they sign in with ${formatIndianPhoneDisplay(toMember.phone)} and add their UPI ID. You can still record a Cash payment below."
+                            } else {
+                                "${toMember.name} has not added a valid UPI ID (containing '@') in their profile yet. You can record a Cash payment below."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HisaabColors.warning
+                        )
+                    }
+                }
+
+                // Real UPI Intent Button (shown & enabled ONLY when payer.id == currentUser.uid and recipient.upiId contains '@')
+                Button(
+                    onClick = {
+                        if (numericAmount <= 0L) {
+                            onShowMessage("Enter an amount greater than ₹0")
+                            return@Button
+                        }
+                        if (!toMember.hasValidUpi) {
+                            onShowMessage("Recipient does not have a valid UPI ID containing '@'")
+                            return@Button
+                        }
+                        val upiUri = Uri.parse("upi://pay").buildUpon()
+                            .appendQueryParameter("pa", toMember.upiId.trim())
+                            .appendQueryParameter("pn", toMember.name.trim())
+                            .appendQueryParameter("am", numericAmount.toString())
+                            .appendQueryParameter("cu", "INR")
+                            .appendQueryParameter("tn", note.trim().ifBlank { "Hisaab Settlement" })
+                            .build()
+
+                        val upiIntent = Intent(Intent.ACTION_VIEW, upiUri)
+                        try {
+                            upiPaymentLauncher.launch(upiIntent)
+                        } catch (_: Exception) {
+                            // If no UPI app is installed on the device/emulator, prompt the user upon return
+                            pendingUpiTxnRef = null
+                            showAmbiguousUpiConfirmationDialog = true
+                        }
+                    },
+                    enabled = canPayViaUpi,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(HisaabColors.warningContainer)
-                        .padding(12.dp)
+                        .height(52.dp)
+                        .testTag("pay_via_upi_button"),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    )
                 ) {
+                    Icon(imageVector = Icons.Default.QrCodeScanner, contentDescription = "UPI")
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (toMember.isPlaceholder) {
-                            "${toMember.name} is not registered on Hisaab yet (no UPI ID). Pay via UPI will automatically unlock once they sign in with ${formatIndianPhoneDisplay(toMember.phone)} and add their UPI ID. You can still record a Cash payment below."
+                        text = if (toMember.hasValidUpi) {
+                            "Pay ${DebtSimplifier.formatRupees(numericAmount)} via UPI (${toMember.upiId})"
                         } else {
-                            "${toMember.name} has not added a valid UPI ID (containing '@') in their profile yet. You can record a Cash payment below."
+                            "Pay via UPI (Requires recipient UPI ID)"
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = HisaabColors.warning
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
-            }
 
-            // Real UPI Intent Button (enabled ONLY when recipient has a valid upiId containing '@')
-            Button(
-                onClick = {
-                    if (numericAmount <= 0L) {
-                        onShowMessage("Enter an amount greater than ₹0")
-                        return@Button
-                    }
-                    if (!toMember.hasValidUpi) {
-                        onShowMessage("Recipient does not have a valid UPI ID containing '@'")
-                        return@Button
-                    }
-                    val upiUri = Uri.parse("upi://pay").buildUpon()
-                        .appendQueryParameter("pa", toMember.upiId.trim())
-                        .appendQueryParameter("pn", toMember.name.trim())
-                        .appendQueryParameter("am", numericAmount.toString())
-                        .appendQueryParameter("cu", "INR")
-                        .appendQueryParameter("tn", note.trim().ifBlank { "Hisaab Settlement" })
-                        .build()
-
-                    val upiIntent = Intent(Intent.ACTION_VIEW, upiUri)
-                    try {
-                        upiPaymentLauncher.launch(upiIntent)
-                    } catch (_: Exception) {
-                        // If no UPI app is installed on the device/emulator, prompt the user upon return
-                        pendingUpiTxnRef = null
-                        showAmbiguousUpiConfirmationDialog = true
-                    }
-                },
-                enabled = canPayViaUpi,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("pay_via_upi_button"),
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.secondary,
-                    contentColor = MaterialTheme.colorScheme.onSecondary
-                )
-            ) {
-                Icon(imageVector = Icons.Default.QrCodeScanner, contentDescription = "UPI")
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (toMember.hasValidUpi) {
-                        "Pay ${DebtSimplifier.formatRupees(numericAmount)} via UPI (${toMember.upiId})"
-                    } else {
-                        "Pay via UPI (Requires recipient UPI ID)"
+                // Separate Record Cash Payment Button
+                OutlinedButton(
+                    onClick = {
+                        if (numericAmount <= 0L) {
+                            onShowMessage("Enter an amount greater than ₹0")
+                            return@OutlinedButton
+                        }
+                        val recorded = onRecordSettlement(
+                            currentGroup.id,
+                            fromMember.id,
+                            toMember.id,
+                            numericAmount,
+                            "CASH",
+                            note,
+                            null
+                        )
+                        onSettlementRecorded(recorded)
                     },
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-
-            // Separate Record Cash Payment Button
-            OutlinedButton(
-                onClick = {
-                    if (numericAmount <= 0L) {
-                        onShowMessage("Enter an amount greater than ₹0")
-                        return@OutlinedButton
-                    }
-                    val recorded = onRecordSettlement(
-                        currentGroup.id,
-                        fromMember.id,
-                        toMember.id,
-                        numericAmount,
-                        "CASH",
-                        note,
-                        null
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("record_cash_payment_button"),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Icon(imageVector = Icons.Default.CheckCircleOutline, contentDescription = "Record Cash")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Record Cash Payment (${DebtSimplifier.formatRupees(numericAmount)})",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        softWrap = false
                     )
-                    onSettlementRecorded(recorded)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("record_cash_payment_button"),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Icon(imageVector = Icons.Default.CheckCircleOutline, contentDescription = "Record Cash")
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Record Cash Payment (${DebtSimplifier.formatRupees(numericAmount)})",
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    softWrap = false
-                )
+                }
+            } else {
+                // Payer is another member (fromMember.id != currentUserId):
+                // Hide "Pay via UPI" completely and show "Send Payment Request via WhatsApp" + "Mark Cash Received"
+                Button(
+                    onClick = {
+                        if (numericAmount <= 0L) {
+                            onShowMessage("Enter an amount greater than ₹0")
+                            return@Button
+                        }
+                        val upiLine = if (toMember.hasValidUpi) {
+                            "\nPay via UPI ID: ${toMember.upiId}"
+                        } else {
+                            ""
+                        }
+                        val requestMsg = "Hi ${fromMember.name}, a friendly reminder from Hisaab (${currentGroup.name}): ${DebtSimplifier.formatRupees(numericAmount)} is due to ${toMember.name}.$upiLine\n— Hisaab kitaab, bina jhagde ke"
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, requestMsg)
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, "Send Payment Request"))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("send_payment_request_whatsapp_button"),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary
+                    )
+                ) {
+                    Icon(imageVector = Icons.Default.Share, contentDescription = "WhatsApp Request")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Send Payment Request via WhatsApp",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (numericAmount <= 0L) {
+                            onShowMessage("Enter an amount greater than ₹0")
+                            return@OutlinedButton
+                        }
+                        val recorded = onRecordSettlement(
+                            currentGroup.id,
+                            fromMember.id,
+                            toMember.id,
+                            numericAmount,
+                            "CASH",
+                            note,
+                            null
+                        )
+                        onSettlementRecorded(recorded)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("mark_cash_received_button"),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Icon(imageVector = Icons.Default.CheckCircleOutline, contentDescription = "Mark Cash Received")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Mark Cash Received (${DebtSimplifier.formatRupees(numericAmount)})",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
     }

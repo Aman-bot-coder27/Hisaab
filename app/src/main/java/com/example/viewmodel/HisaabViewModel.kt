@@ -73,6 +73,15 @@ class HisaabViewModel(
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
+    // Pending deep-link invite code from hisaab://join?code=XXXXXX
+    private val _pendingDeepLinkInviteCode = MutableStateFlow<String?>(null)
+    val pendingDeepLinkInviteCode: StateFlow<String?> = _pendingDeepLinkInviteCode.asStateFlow()
+
+    fun setPendingDeepLinkInviteCode(rawCode: String?) {
+        val cleaned = rawCode?.let { normalizeInviteCode(it) }?.takeIf { it.isNotBlank() }
+        _pendingDeepLinkInviteCode.value = cleaned
+    }
+
     private var firestoreListenersJob: Job? = null
 
     private val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
@@ -400,13 +409,14 @@ class HisaabViewModel(
         )
         val allMembers = listOf(selfMember)
         val now = System.currentTimeMillis()
+        val sixCharCode = generateSixCharInviteCode(newGroupId)
         val group = HisaabGroup(
             id = newGroupId,
             ownerId = uid,
             name = name.trim().ifBlank { "New Group" },
             category = type,
             emoji = iconName,
-            inviteCode = "HISAAB-${newGroupId.takeLast(5).uppercase()}",
+            inviteCode = sixCharCode,
             simplifyDebts = true,
             defaultSplitType = "EQUAL",
             memberIds = listOf(uid),
@@ -422,7 +432,7 @@ class HisaabViewModel(
                 ownerId = uid,
                 type = "GROUP",
                 title = "${myName} created group \"${group.name}\"",
-                subtitle = "${group.category} group • ₹ INR",
+                subtitle = "${group.category} group • Code: $sixCharCode",
                 amount = 0L,
                 isPositive = true,
                 groupId = newGroupId,
@@ -432,8 +442,62 @@ class HisaabViewModel(
             )
             repository.logActivity(act, listOf(uid))
         }
-        showToast("Group '${group.name}' created!")
+        showToast("Group '${group.name}' created! Invite code: $sixCharCode")
         return newGroupId
+    }
+
+    fun joinGroupByInviteCode(
+        rawCode: String,
+        onJoinedGroup: (groupId: String) -> Unit = {}
+    ) {
+        val normalized = normalizeInviteCode(rawCode)
+        if (normalized.length < 4) {
+            showToast("Please enter a valid 6-digit invite code (e.g. KOT482)")
+            return
+        }
+        viewModelScope.launch {
+            when (val res = repository.joinGroupByInviteCode(normalized, _profile.value)) {
+                is JoinGroupResult.Joined -> {
+                    val joinedGroup = res.group
+                    _groups.value = listOf(joinedGroup) + _groups.value.filterNot { it.id == joinedGroup.id }
+                    val uid = _currentUserId.value
+                    val myName = _profile.value.name.ifBlank { "Member" }
+                    val act = HisaabActivity(
+                        id = "act_${UUID.randomUUID().toString().take(8)}",
+                        ownerId = uid,
+                        type = "GROUP",
+                        title = "$myName joined \"${joinedGroup.name}\" via code ${joinedGroup.sixCharInviteCode}",
+                        subtitle = "${joinedGroup.category} group • ${joinedGroup.members.size} members",
+                        amount = 0L,
+                        isPositive = true,
+                        groupId = joinedGroup.id,
+                        expenseId = "",
+                        memberIds = joinedGroup.memberIds,
+                        createdAt = System.currentTimeMillis()
+                    )
+                    repository.logActivity(act, joinedGroup.memberIds)
+                    showToast("Joined '${joinedGroup.name}'!")
+                    onJoinedGroup(joinedGroup.id)
+                }
+                is JoinGroupResult.AlreadyMember -> {
+                    val existingGroup = res.group
+                    if (_groups.value.none { it.id == existingGroup.id }) {
+                        _groups.value = listOf(existingGroup) + _groups.value
+                    }
+                    showToast("You are already in '${existingGroup.name}'")
+                    onJoinedGroup(existingGroup.id)
+                }
+                is JoinGroupResult.NotFound -> {
+                    showToast(res.message)
+                }
+                is JoinGroupResult.InvalidCode -> {
+                    showToast(res.message)
+                }
+                is JoinGroupResult.Failure -> {
+                    showToast(res.message)
+                }
+            }
+        }
     }
 
     fun updateGroupDetails(groupId: String, newName: String, newIcon: String, simplifyDebts: Boolean) {

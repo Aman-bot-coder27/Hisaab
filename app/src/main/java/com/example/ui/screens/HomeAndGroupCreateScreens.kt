@@ -87,18 +87,21 @@ fun HomeGroupsScreen(
     computeGroupTotalSpent: (String) -> Long,
     onOpenGroup: (String) -> Unit,
     onOpenCreateGroup: () -> Unit,
+    onJoinGroupByCode: (String) -> Unit,
     onOpenBuddyChat: () -> Unit,
     onOpenNotifications: () -> Unit
 ) {
     val strings = LocalHisaabStrings.current
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") } // "All", "Unsettled", "Settled"
+    var showJoinByCodeDialog by remember { mutableStateOf(false) }
 
     val filteredGroups = remember(groups, searchQuery, selectedFilter) {
         groups.filter { grp ->
             val matchesQuery = searchQuery.isBlank() ||
                 grp.name.contains(searchQuery.trim(), ignoreCase = true) ||
-                grp.type.contains(searchQuery.trim(), ignoreCase = true)
+                grp.type.contains(searchQuery.trim(), ignoreCase = true) ||
+                grp.sixCharInviteCode.contains(searchQuery.trim(), ignoreCase = true)
             val net = computeMyNetInGroup(grp.id)
             val matchesFilter = when (selectedFilter) {
                 "Unsettled" -> net != 0L
@@ -126,6 +129,7 @@ fun HomeGroupsScreen(
                 // Screen 4: Home (Empty State — 0 Groups: "Koi hisaab pending nahi!")
                 HomeEmptyStateContent(
                     onCreateFirstGroup = onOpenCreateGroup,
+                    onOpenJoinByCode = { showJoinByCodeDialog = true },
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f)
@@ -145,6 +149,34 @@ fun HomeGroupsScreen(
                             totalMilna = totalMilna,
                             totalDena = totalDena
                         )
+                    }
+
+                    // Join Group via Code Action Row
+                    item {
+                        OutlinedButton(
+                            onClick = { showJoinByCodeDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("home_join_group_code_button"),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Key,
+                                contentDescription = "Join Group via Code",
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Join Group via 6-Digit Code",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
 
                     // Search Bar
@@ -303,6 +335,129 @@ fun HomeGroupsScreen(
                         maxLines = 1,
                         softWrap = false
                     )
+                }
+            }
+        }
+    }
+
+    if (showJoinByCodeDialog) {
+        JoinGroupByCodeDialog(
+            onDismiss = { showJoinByCodeDialog = false },
+            onJoinCodeSubmitted = { code ->
+                showJoinByCodeDialog = false
+                onJoinGroupByCode(code)
+            }
+        )
+    }
+}
+
+@Composable
+private fun JoinGroupByCodeDialog(
+    onDismiss: () -> Unit,
+    onJoinCodeSubmitted: (String) -> Unit
+) {
+    var codeInput by remember { mutableStateOf("") }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp)),
+            shape = RoundedCornerShape(12.dp),
+            color = HisaabColors.surfaceContainerLowest,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Key,
+                            contentDescription = "Invite Code",
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Join Group via Code",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Enter 6-digit invite code or paste hisaab://join link",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = codeInput,
+                    onValueChange = { raw ->
+                        codeInput = raw.uppercase().take(60)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("join_group_code_input"),
+                    label = { Text("6-Digit Invite Code") },
+                    placeholder = { Text("e.g. KOT482") },
+                    textStyle = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = FiraCodeFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    singleLine = true,
+                    shape = RoundedCornerShape(8.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("cancel_join_group_code_button"),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    Button(
+                        onClick = { onJoinCodeSubmitted(codeInput) },
+                        enabled = codeInput.trim().length >= 4,
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .height(48.dp)
+                            .testTag("confirm_join_group_code_button"),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "Join Group",
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
@@ -634,6 +789,7 @@ private fun GroupListItemCard(
 @Composable
 private fun HomeEmptyStateContent(
     onCreateFirstGroup: () -> Unit,
+    onOpenJoinByCode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalHisaabStrings.current
@@ -705,6 +861,31 @@ private fun HomeEmptyStateContent(
                     Text(
                         text = strings.createFirstGroupCta,
                         style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onOpenJoinByCode,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("empty_state_join_group_code_button"),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Key,
+                        contentDescription = "Join Group via Code",
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Join Group via Code",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -986,7 +1167,8 @@ fun AddMembersScreen(
     var memberPhone by remember { mutableStateOf("") }
     var showQrDialog by remember { mutableStateOf(false) }
 
-    val inviteLink = "https://hisaab.app/join/${group.inviteCode.ifBlank { group.id }}"
+    val sixCharCode = group.sixCharInviteCode
+    val inviteLink = group.deepLinkInviteUri // "hisaab://join?code=$sixCharCode"
     val qrBitmap = remember(inviteLink) { generateZxingQrBitmap(inviteLink, 512) }
     val members = group.parsedMembers()
 
@@ -999,7 +1181,7 @@ fun AddMembersScreen(
     ) {
         HisaabTopBar(
             title = "${strings.addMembersTitle} · ${group.name}",
-            subtitle = "Auto-detects registered users by +91 number",
+            subtitle = "Invite via 6-digit code $sixCharCode or +91 number",
             onBackClick = onBack
         )
 
@@ -1010,7 +1192,7 @@ fun AddMembersScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Instant Invite Card (WhatsApp Share, Copy Link, QR Modal)
+            // Instant Invite Card (6-Digit Code + hisaab://join Deep Link + WhatsApp Share, Copy, QR Modal)
             HisaabCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = HisaabColors.surfaceContainerLow
@@ -1019,14 +1201,60 @@ fun AddMembersScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "INSTANT INVITE LINK",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "6-DIGIT GROUP INVITE CODE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = sixCharCode,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontFamily = FiraCodeFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.testTag("group_six_digit_invite_code")
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Hisaab Group Code", sixCharCode))
+                                onShowMessage("6-digit code $sixCharCode copied!")
+                            },
+                            modifier = Modifier
+                                .height(42.dp)
+                                .testTag("copy_invite_code_only_button"),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = "Copy 6-Digit Code",
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Copy Code",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
                     Text(
-                        text = inviteLink,
+                        text = "DEEP LINK: $inviteLink",
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FiraCodeFontFamily),
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -1042,7 +1270,7 @@ fun AddMembersScreen(
                                     type = "text/plain"
                                     putExtra(
                                         Intent.EXTRA_TEXT,
-                                        "Join our '${group.name}' group on Hisaab (Hisaab kitaab, bina jhagde ke): $inviteLink"
+                                        "Join our '${group.name}' group on Hisaab (Hisaab kitaab, bina jhagde ke)!\n6-Digit Invite Code: $sixCharCode\nTap to join in app: $inviteLink"
                                     )
                                 }
                                 context.startActivity(Intent.createChooser(sendIntent, "Share Hisaab Invite"))
@@ -1077,7 +1305,7 @@ fun AddMembersScreen(
                             onClick = {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("Hisaab Invite", inviteLink))
-                                onShowMessage("Invite link copied to clipboard!")
+                                onShowMessage("Deep link $inviteLink copied!")
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -1310,7 +1538,7 @@ fun AddMembersScreen(
         }
     }
 
-    // Rectangular 12.dp Dialog containing a real scannable ZXing QR Matrix and a "Close" button
+    // Rectangular 12.dp Dialog containing a real scannable ZXing QR Matrix, 6-Digit Invite Code, and a "Close" button
     if (showQrDialog) {
         Dialog(onDismissRequest = { showQrDialog = false }) {
             Surface(
@@ -1337,7 +1565,7 @@ fun AddMembersScreen(
                     )
 
                     Text(
-                        text = "Scan this QR code to join the group on Hisaab",
+                        text = "Scan QR or enter the 6-digit invite code in Hisaab",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -1358,6 +1586,41 @@ fun AddMembersScreen(
                                 bitmap = qrBitmap.asImageBitmap(),
                                 contentDescription = "Scannable QR code for $inviteLink",
                                 modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+
+                    // Prominent 6-Digit Invite Code Badge inside QR Dialog
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(HisaabColors.surfaceContainerLow)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                            .clickable {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Hisaab Group Code", sixCharCode))
+                                onShowMessage("6-digit code $sixCharCode copied!")
+                            }
+                            .padding(vertical = 10.dp, horizontal = 14.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "6-DIGIT INVITE CODE (TAP TO COPY)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = sixCharCode,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontFamily = FiraCodeFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }

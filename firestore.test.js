@@ -46,10 +46,11 @@ test('UserProfile: owner can write their profile, other signed-in users can read
   await assertFails(priyaDb.doc('users/user_aarav').set({ ...aaravProfile, name: 'Hacked' }));
 });
 
-test('HisaabGroup & Placeholder Auto-Merge: creator adds placeholder_+91XXXXXXXXXX, newly registered phone user queries and migrates placeholder to real UID', async () => {
+test('HisaabGroup, 6-Digit Invite Code Join & Placeholder Auto-Merge: signed-in users can join via inviteCode or claim placeholder_+91XXXXXXXXXX, while unauthenticated or tampering writes fail', async () => {
   const aaravDb = testEnv.authenticatedContext('user_aarav').firestore();
   const rohanDb = testEnv.authenticatedContext('user_rohan').firestore();
-  const outsiderDb = testEnv.authenticatedContext('user_outsider').firestore();
+  const nehaDb = testEnv.authenticatedContext('user_neha').firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
 
   const groupData = {
     id: 'grp_goa',
@@ -57,7 +58,7 @@ test('HisaabGroup & Placeholder Auto-Merge: creator adds placeholder_+91XXXXXXXX
     name: 'Goa Trip 2026',
     category: 'Trip',
     emoji: '🌴',
-    inviteCode: 'HISAAB-GOA26',
+    inviteCode: 'KOT482',
     simplifyDebts: true,
     defaultSplitType: 'EQUAL',
     memberIds: ['user_aarav', 'placeholder_+919811122233'],
@@ -68,10 +69,11 @@ test('HisaabGroup & Placeholder Auto-Merge: creator adds placeholder_+91XXXXXXXX
 
   await assertSucceeds(aaravDb.doc('groups/grp_goa').set(groupData));
 
-  // Outsider cannot read the group
-  await assertFails(outsiderDb.doc('groups/grp_goa').get());
+  // Unauthenticated client cannot read or delete the group
+  await assertFails(unauthDb.doc('groups/grp_goa').get());
+  await assertFails(nehaDb.doc('groups/grp_goa').delete());
 
-  // Rohan registers and saves his profile with phone +919811122233
+  // Rohan registers with +919811122233 and migrates his placeholder to user_rohan
   await assertSucceeds(
     rohanDb.doc('users/user_rohan').set({
       id: 'user_rohan',
@@ -84,12 +86,19 @@ test('HisaabGroup & Placeholder Auto-Merge: creator adds placeholder_+91XXXXXXXX
     })
   );
 
-  // Rohan can now read and migrate the group where he was a placeholder
   await assertSucceeds(rohanDb.doc('groups/grp_goa').get());
   await assertSucceeds(
     rohanDb.doc('groups/grp_goa').update({
       ...groupData,
       memberIds: ['user_aarav', 'user_rohan'],
+    })
+  );
+
+  // Neha joins via 6-character inviteCode KOT482 (isJoiningGroup)
+  await assertSucceeds(
+    nehaDb.doc('groups/grp_goa').update({
+      ...groupData,
+      memberIds: ['user_aarav', 'user_rohan', 'user_neha'],
     })
   );
 });

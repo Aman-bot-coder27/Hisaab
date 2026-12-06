@@ -1,10 +1,12 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -53,10 +55,13 @@ sealed interface HisaabDestination {
 }
 
 class MainActivity : ComponentActivity() {
+    private val incomingDeepLinkCode = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
         enableEdgeToEdge()
+        extractDeepLinkInviteCode(intent)?.let { incomingDeepLinkCode.value = it }
 
         val repository = HisaabRepository(applicationContext)
 
@@ -65,6 +70,14 @@ class MainActivity : ComponentActivity() {
                 HisaabViewModel(repository)
             }
             val buddyAiViewModel: BuddyAiViewModel = viewModel()
+            val deepLinkCode by incomingDeepLinkCode.collectAsStateWithLifecycle()
+
+            LaunchedEffect(deepLinkCode) {
+                if (!deepLinkCode.isNullOrBlank()) {
+                    hisaabViewModel.setPendingDeepLinkInviteCode(deepLinkCode)
+                    incomingDeepLinkCode.value = null
+                }
+            }
 
             val themeMode by hisaabViewModel.themeMode.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
@@ -81,6 +94,22 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractDeepLinkInviteCode(intent)?.let { incomingDeepLinkCode.value = it }
+    }
+
+    private fun extractDeepLinkInviteCode(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        if (!data.scheme.equals("hisaab", ignoreCase = true)) return null
+        if (!data.host.equals("join", ignoreCase = true)) return null
+        val raw = data.getQueryParameter("code")
+            ?: data.lastPathSegment
+            ?: data.toString()
+        return normalizeInviteCode(raw).takeIf { it.isNotBlank() }
     }
 }
 
@@ -105,6 +134,7 @@ fun HisaabAppRoot(
     val lastSettlementReceipt by hisaabViewModel.lastSettlementReceipt.collectAsStateWithLifecycle()
     val toastMessage by hisaabViewModel.toastMessage.collectAsStateWithLifecycle()
     val themeMode by hisaabViewModel.themeMode.collectAsStateWithLifecycle()
+    val pendingDeepLinkCode by hisaabViewModel.pendingDeepLinkInviteCode.collectAsStateWithLifecycle()
 
     val buddyMessages by buddyAiViewModel.messages.collectAsStateWithLifecycle()
     val buddyIsGenerating by buddyAiViewModel.isGenerating.collectAsStateWithLifecycle()
@@ -134,6 +164,19 @@ fun HisaabAppRoot(
 
     fun navigateTo(dest: HisaabDestination) {
         navStack.add(dest)
+    }
+
+    // Auto-join group when a hisaab://join?code=XXXXXX deep link is received
+    LaunchedEffect(isLoggedIn, needsProfileCompletion, pendingDeepLinkCode) {
+        val codeToJoin = pendingDeepLinkCode
+        if (isLoggedIn && !needsProfileCompletion && !codeToJoin.isNullOrBlank()) {
+            hisaabViewModel.setPendingDeepLinkInviteCode(null)
+            hisaabViewModel.joinGroupByInviteCode(codeToJoin) { joinedGroupId ->
+                navStack.clear()
+                navStack.add(HisaabDestination.MainTabs)
+                navStack.add(HisaabDestination.GroupDetail(joinedGroupId))
+            }
+        }
     }
 
     fun popBack() {
@@ -234,6 +277,11 @@ fun HisaabAppRoot(
                                             },
                                             onOpenCreateGroup = {
                                                 navigateTo(HisaabDestination.CreateGroup)
+                                            },
+                                            onJoinGroupByCode = { code ->
+                                                hisaabViewModel.joinGroupByInviteCode(code) { joinedGroupId ->
+                                                    navigateTo(HisaabDestination.GroupDetail(joinedGroupId))
+                                                }
                                             },
                                             onOpenBuddyChat = {
                                                 navigateTo(HisaabDestination.BuddyChat)
