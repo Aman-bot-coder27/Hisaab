@@ -32,6 +32,7 @@ import com.example.ui.components.*
 import com.example.ui.theme.FiraCodeFontFamily
 import com.example.ui.theme.HisaabColors
 import com.example.ui.theme.HisaabMonoTextStyles
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /**
@@ -546,7 +547,8 @@ fun AddOrEditExpenseScreen(
         mutableStateOf(existingExpense?.splitType ?: smartDraft?.splitType ?: "Equally")
     }
 
-    val totalAmount = amountInput.toLongOrNull() ?: 0L
+    val parsedAmountDouble = amountInput.trim().toDoubleOrNull() ?: 0.0
+    val totalAmount = parsedAmountDouble.roundToLong()
 
     // Track selected member IDs for Equal split and custom splits from SplitOptions modal
     var selectedMemberIds by remember(group.members) {
@@ -564,9 +566,42 @@ fun AddOrEditExpenseScreen(
     var showDatePickerDialog by remember { mutableStateOf(false) }
     var showPaidByDialog by remember { mutableStateOf(false) }
 
+    val openSplitOptionsIfValid: () -> Unit = {
+        if (amountInput.isBlank() || parsedAmountDouble <= 0.0 || totalAmount <= 0L) {
+            onShowMessage("Pehle expense amount daalein")
+        } else {
+            showSplitOptionsModal = true
+        }
+    }
+
     // Live computed splits
     val activeSplits = remember(totalAmount, splitType, selectedMemberIds, customSplits, group.members) {
-        if (splitType != "Equally" && customSplits != null && customSplits!!.sumOf { it.amount } == totalAmount) {
+        if (splitType == "%" && customSplits != null && customSplits!!.isNotEmpty()) {
+            var running = 0L
+            customSplits!!.mapIndexed { idx, sp ->
+                val amt = if (idx == customSplits!!.lastIndex) {
+                    (totalAmount - running).coerceAtLeast(0L)
+                } else {
+                    val piece = ((totalAmount * sp.percentage) / 100.0).roundToLong()
+                    running += piece
+                    piece
+                }
+                sp.copy(amount = amt)
+            }
+        } else if (splitType == "Shares" && customSplits != null && customSplits!!.isNotEmpty()) {
+            val totalS = customSplits!!.sumOf { it.shares }.coerceAtLeast(1)
+            var running = 0L
+            customSplits!!.mapIndexed { idx, sp ->
+                val amt = if (idx == customSplits!!.lastIndex) {
+                    (totalAmount - running).coerceAtLeast(0L)
+                } else {
+                    val piece = (totalAmount * sp.shares) / totalS
+                    running += piece
+                    piece
+                }
+                sp.copy(amount = amt)
+            }
+        } else if (splitType != "Equally" && customSplits != null && customSplits!!.sumOf { it.amount } == totalAmount) {
             customSplits!!
         } else {
             val activeMembers = group.members.filter { selectedMemberIds.contains(it.id) }
@@ -589,14 +624,14 @@ fun AddOrEditExpenseScreen(
     if (showSplitOptionsModal) {
         SplitOptionsScreen(
             group = group,
-            totalAmount = totalAmount.coerceAtLeast(100L),
+            totalAmount = totalAmount,
             initialSplitType = splitType,
             initialSplits = activeSplits,
             onBack = { showSplitOptionsModal = false },
             onApplySplit = { chosenMode, newSplits ->
                 splitType = chosenMode
                 customSplits = newSplits
-                selectedMemberIds = newSplits.filter { it.amount > 0 }.map { it.memberId }.toSet()
+                selectedMemberIds = newSplits.filter { it.amount > 0 || it.percentage > 0.0 || it.shares > 0 }.map { it.memberId }.toSet()
                 showSplitOptionsModal = false
             }
         )
@@ -667,7 +702,10 @@ fun AddOrEditExpenseScreen(
                     OutlinedTextField(
                         value = amountInput,
                         onValueChange = { raw ->
-                            amountInput = raw.filter { it.isDigit() }.take(7)
+                            val filtered = raw.filter { it.isDigit() || it == '.' }
+                            if (filtered.count { it == '.' } <= 1) {
+                                amountInput = filtered.take(9)
+                            }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -795,7 +833,7 @@ fun AddOrEditExpenseScreen(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("open_split_options_card"),
-                    onClick = { showSplitOptionsModal = true }
+                    onClick = openSplitOptionsIfValid
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
@@ -845,7 +883,7 @@ fun AddOrEditExpenseScreen(
                             text = "Customize Exact / % / Shares →",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable { showSplitOptionsModal = true }
+                            modifier = Modifier.clickable(onClick = openSplitOptionsIfValid)
                         )
                     }
 
@@ -1052,38 +1090,85 @@ fun SplitOptionsScreen(
     val modes = listOf("Equally", "Exact", "%", "Shares")
     var selectedMode by remember { mutableStateOf(if (modes.contains(initialSplitType)) initialSplitType else "Exact") }
 
-    // State maps per member
-    val equalChecked = remember {
+    // State maps per member, keyed on totalAmount and group.members so the real entered amount is always used
+    val equalChecked = remember(totalAmount, group.members) {
         mutableStateMapOf<String, Boolean>().apply {
+            val hasAnyActive = initialSplits.any { it.amount > 0 }
             group.members.forEach { m ->
-                put(m.id, initialSplits.any { it.memberId == m.id && it.amount > 0 })
+                put(m.id, if (hasAnyActive) initialSplits.any { it.memberId == m.id && it.amount > 0 } else true)
             }
         }
     }
 
-    val exactAmounts = remember {
+    val exactAmounts = remember(totalAmount, group.members) {
         mutableStateMapOf<String, String>().apply {
-            group.members.forEach { m ->
-                val existing = initialSplits.find { it.memberId == m.id }?.amount ?: (totalAmount / group.members.size)
+            val count = group.members.size.coerceAtLeast(1)
+            val base = totalAmount / count
+            val rem = totalAmount % count
+            val initialMatchesTotal = initialSplits.sumOf { it.amount } == totalAmount
+            group.members.forEachIndexed { idx, m ->
+                val existing = if (initialMatchesTotal) {
+                    initialSplits.find { it.memberId == m.id }?.amount ?: 0L
+                } else {
+                    base + if (idx == 0) rem else 0L
+                }
                 put(m.id, existing.toString())
             }
         }
     }
 
-    val percentages = remember {
+    var lastEditedPctMemberId by remember(totalAmount, group.members) { mutableStateOf<String?>(null) }
+
+    val percentages = remember(totalAmount, group.members) {
         mutableStateMapOf<String, String>().apply {
-            val basePct = 100 / group.members.size.coerceAtLeast(1)
+            val count = group.members.size.coerceAtLeast(1)
+            val basePct = 100 / count
+            val remPct = 100 % count
+            val hasInitialPcts = initialSplitType == "%" &&
+                initialSplits.sumOf { it.percentage.roundToInt() } == 100
             group.members.forEachIndexed { idx, m ->
-                val pct = if (idx == 0) 100 - basePct * (group.members.size - 1) else basePct
+                val pct = if (hasInitialPcts) {
+                    initialSplits.find { it.memberId == m.id }?.percentage?.roundToInt() ?: 0
+                } else {
+                    basePct + if (idx < remPct) 1 else 0
+                }
                 put(m.id, pct.toString())
             }
         }
     }
 
-    val memberShares = remember {
+    val memberShares = remember(totalAmount, group.members) {
         mutableStateMapOf<String, Int>().apply {
             group.members.forEach { m ->
-                put(m.id, 1)
+                val existingShares = if (initialSplitType == "Shares") {
+                    initialSplits.find { it.memberId == m.id }?.shares ?: 1
+                } else 1
+                put(m.id, existingShares)
+            }
+        }
+    }
+
+    fun autoBalanceRemainingPercentages() {
+        val anchorId = lastEditedPctMemberId?.takeIf { id -> group.members.any { it.id == id } }
+        val anchorPct = anchorId?.let { percentages[it]?.toIntOrNull() }
+        val others = if (anchorId != null && anchorPct != null && anchorPct in 0..100) {
+            group.members.filter { it.id != anchorId }
+        } else {
+            emptyList()
+        }
+        if (others.isNotEmpty() && anchorPct != null) {
+            val remaining = (100 - anchorPct).coerceIn(0, 100)
+            val base = remaining / others.size
+            val rem = remaining % others.size
+            others.forEachIndexed { i, m ->
+                percentages[m.id] = (base + if (i < rem) 1 else 0).toString()
+            }
+        } else {
+            val cnt = group.members.size.coerceAtLeast(1)
+            val base = 100 / cnt
+            val rem = 100 % cnt
+            group.members.forEachIndexed { i, m ->
+                percentages[m.id] = (base + if (i < rem) 1 else 0).toString()
             }
         }
     }
@@ -1155,29 +1240,21 @@ fun SplitOptionsScreen(
             subtitle = "Equally, Exact ₹, Percentage %, ya Shares",
             onBackClick = onBack,
             trailingContent = {
-                // Quick Demo Trigger for Screen 10 (Exact Split Validation Error State)
-                if (selectedMode == "Exact") {
+                if (selectedMode == "Exact" && !isValid) {
                     TextButton(
                         onClick = {
-                            if (isValid && group.members.isNotEmpty()) {
-                                val firstId = group.members.first().id
-                                val curr = exactAmounts[firstId]?.toLongOrNull() ?: 0L
-                                exactAmounts[firstId] = (curr - 200L).coerceAtLeast(0L).toString()
-                            } else {
-                                // Auto-balance exact amounts
-                                val count = group.members.size.coerceAtLeast(1)
-                                val base = totalAmount / count
-                                val rem = totalAmount % count
-                                group.members.forEachIndexed { i, m ->
-                                    exactAmounts[m.id] = (base + if (i == 0) rem else 0L).toString()
-                                }
+                            val count = group.members.size.coerceAtLeast(1)
+                            val base = totalAmount / count
+                            val rem = totalAmount % count
+                            group.members.forEachIndexed { i, m ->
+                                exactAmounts[m.id] = (base + if (i == 0) rem else 0L).toString()
                             }
                         }
                     ) {
                         Text(
-                            text = if (isValid) "Test ₹200 Error" else "Auto-Fix ₹0",
+                            text = "Auto-Fix ₹0",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (isValid) HisaabColors.error else HisaabColors.success
+                            color = HisaabColors.success
                         )
                     }
                 }
@@ -1226,7 +1303,7 @@ fun SplitOptionsScreen(
                 }
             }
 
-            // Live Validation / Error State Banner (Screen 10 compliance: #FFDAD6 / #BA1A1A on mismatch)
+            // Live Validation / Error State Banner (with "Auto-Balance %" chip for 3+ members when % != 100%)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1241,22 +1318,49 @@ fun SplitOptionsScreen(
                     .testTag("split_validation_banner")
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = if (isValid) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
-                        contentDescription = "Validation status",
-                        tint = if (isValid) HisaabColors.success else HisaabColors.error
-                    )
-                    Text(
-                        text = validationBannerText,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = FiraCodeFontFamily,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = if (isValid) HisaabColors.success else HisaabColors.error
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isValid) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
+                            contentDescription = "Validation status",
+                            tint = if (isValid) HisaabColors.success else HisaabColors.error
+                        )
+                        Text(
+                            text = validationBannerText,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = FiraCodeFontFamily,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = if (isValid) HisaabColors.success else HisaabColors.error
+                        )
+                    }
+
+                    if (selectedMode == "%" && !isValid && group.members.size >= 3) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(MaterialTheme.colorScheme.primary)
+                                .clickable { autoBalanceRemainingPercentages() }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .testTag("auto_balance_percentage_chip")
+                        ) {
+                            Text(
+                                text = "Auto-Balance %",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1331,7 +1435,7 @@ fun SplitOptionsScreen(
                                 }
                                 "%" -> {
                                     val pct = percentages[member.id]?.toIntOrNull() ?: 0
-                                    val calcRupees = (totalAmount * pct) / 100L
+                                    val calcRupees = ((totalAmount * pct) / 100.0).roundToLong()
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1344,9 +1448,22 @@ fun SplitOptionsScreen(
                                         OutlinedTextField(
                                             value = percentages[member.id] ?: "0",
                                             onValueChange = { v ->
-                                                percentages[member.id] = v.filter { it.isDigit() }.take(3)
+                                                val digitsOnly = v.filter { it.isDigit() }.take(3)
+                                                val parsedPct = digitsOnly.toIntOrNull()?.coerceIn(0, 100)
+                                                val normalizedText = if (digitsOnly.isEmpty()) "" else parsedPct.toString()
+                                                percentages[member.id] = normalizedText
+                                                lastEditedPctMemberId = member.id
+                                                if (group.members.size == 2) {
+                                                    val p = parsedPct ?: 0
+                                                    val otherMember = group.members.firstOrNull { it.id != member.id }
+                                                    if (otherMember != null) {
+                                                        percentages[otherMember.id] = (100 - p).coerceIn(0, 100).toString()
+                                                    }
+                                                }
                                             },
-                                            modifier = Modifier.width(96.dp),
+                                            modifier = Modifier
+                                                .width(96.dp)
+                                                .testTag("pct_input_${member.id}"),
                                             suffix = { Text("%", fontFamily = FiraCodeFontFamily) },
                                             textStyle = HisaabMonoTextStyles.BodyAmount,
                                             singleLine = true,
