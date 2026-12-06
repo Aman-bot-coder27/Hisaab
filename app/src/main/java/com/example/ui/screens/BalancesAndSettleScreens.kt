@@ -223,7 +223,7 @@ fun GroupBalancesTabContent(
                                     OutlinedButton(
                                         onClick = {
                                             val code6 = group.sixCharInviteCode
-                                            val msg = "Hi ${settlement.fromMember.name}, humara '${group.name}' ka hisaab ${DebtSimplifier.formatRupees(settlement.amount)} baaki hai.\n6-Digit Invite Code: $code6\nTap to join in app: hisaab://join?code=$code6\nDirect APK Download: https://github.com\n— Hisaab kitaab, bina jhagde ke!"
+                                            val msg = "Hi ${settlement.fromMember.name}, humara '${group.name}' ka hisaab ${DebtSimplifier.formatRupees(settlement.amount)} baaki hai.\n6-Digit Invite Code: $code6\nTap to join in app: hisaab://join?code=$code6\nDirect APK Download: https://github.com/Aman-bot-coder27/Hisaab/releases/latest/download/app-debug.apk\n— Hisaab kitaab, bina jhagde ke!"
                                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                                 type = "text/plain"
                                                 putExtra(Intent.EXTRA_TEXT, msg)
@@ -832,7 +832,7 @@ fun SettleUpScreen(
                             ""
                         }
                         val code6 = currentGroup.sixCharInviteCode
-                        val requestMsg = "Hi ${fromMember.name}, a friendly reminder from Hisaab (${currentGroup.name}): ${DebtSimplifier.formatRupees(numericAmount)} is due to ${toMember.name}.$upiLine\n6-Digit Invite Code: $code6\nTap to join in app: hisaab://join?code=$code6\nDirect APK Download: https://github.com\n— Hisaab kitaab, bina jhagde ke"
+                        val requestMsg = "Hi ${fromMember.name}, a friendly reminder from Hisaab (${currentGroup.name}): ${DebtSimplifier.formatRupees(numericAmount)} is due to ${toMember.name}.$upiLine\n6-Digit Invite Code: $code6\nTap to join in app: hisaab://join?code=$code6\nDirect APK Download: https://github.com/Aman-bot-coder27/Hisaab/releases/latest/download/app-debug.apk\n— Hisaab kitaab, bina jhagde ke"
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, requestMsg)

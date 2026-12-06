@@ -1254,7 +1254,7 @@ fun AddMembersScreen(
                     HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
                     Text(
-                        text = "DEEP LINK: $inviteLink\nAPK DOWNLOAD: https://github.com",
+                        text = "DEEP LINK: $inviteLink\nAPK DOWNLOAD: https://github.com/Aman-bot-coder27/Hisaab/releases/latest/download/app-debug.apk",
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FiraCodeFontFamily),
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -1266,7 +1266,7 @@ fun AddMembersScreen(
                         // Share via WhatsApp / Android Share Sheet
                         Button(
                             onClick = {
-                                val fullInviteText = "Join our '${group.name}' group on Hisaab (Hisaab kitaab, bina jhagde ke)!\n6-Digit Invite Code: $sixCharCode\nTap to join in app: $inviteLink\nDirect APK Download: https://github.com"
+                                val fullInviteText = "Join our '${group.name}' group on Hisaab (Hisaab kitaab, bina jhagde ke)!\n6-Digit Invite Code: $sixCharCode\nTap to join in app: $inviteLink\nDirect APK Download: https://github.com/Aman-bot-coder27/Hisaab/releases/latest/download/app-debug.apk"
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_TEXT, fullInviteText)
@@ -1301,7 +1301,7 @@ fun AddMembersScreen(
                         // Copy Link
                         OutlinedButton(
                             onClick = {
-                                val fullInviteText = "Join our '${group.name}' group on Hisaab!\n6-Digit Invite Code: $sixCharCode\nTap to join in app: $inviteLink\nDirect APK Download: https://github.com"
+                                val fullInviteText = "Join our '${group.name}' group on Hisaab!\n6-Digit Invite Code: $sixCharCode\nTap to join in app: $inviteLink\nDirect APK Download: https://github.com/Aman-bot-coder27/Hisaab/releases/latest/download/app-debug.apk"
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("Hisaab Invite", fullInviteText))
                                 onShowMessage("Invite code $sixCharCode & link copied!")
@@ -1625,7 +1625,7 @@ fun AddMembersScreen(
                     }
 
                     Text(
-                        text = "$inviteLink\nDirect APK Download: https://github.com",
+                        text = "$inviteLink\nDirect APK Download: https://github.com/Aman-bot-coder27/Hisaab/releases/latest/download/app-debug.apk",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FiraCodeFontFamily),
                         color = MaterialTheme.colorScheme.secondary,
                         textAlign = TextAlign.Center
@@ -1633,7 +1633,7 @@ fun AddMembersScreen(
 
                     OutlinedButton(
                         onClick = {
-                            val fullInviteText = "Join our '${group.name}' group on Hisaab (Hisaab kitaab, bina jhagde ke)!\n6-Digit Invite Code: $sixCharCode\nTap to join in app: $inviteLink\nDirect APK Download: https://github.com"
+                            val fullInviteText = "Join our '${group.name}' group on Hisaab (Hisaab kitaab, bina jhagde ke)!\n6-Digit Invite Code: $sixCharCode\nTap to join in app: $inviteLink\nDirect APK Download: https://github.com/Aman-bot-coder27/Hisaab/releases/latest/download/app-debug.apk"
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, fullInviteText)
