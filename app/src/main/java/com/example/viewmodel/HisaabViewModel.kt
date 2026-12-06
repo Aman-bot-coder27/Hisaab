@@ -352,6 +352,32 @@ class HisaabViewModel(
         return DebtSimplifier.computeMemberNetBalances(group, groupExp, groupSet)
     }
 
+    fun computeUserGroupBalanceBreakdown(groupId: String): Pair<UserGroupBalanceBreakdown, List<UnsettledExpenseItem>> {
+        val group = _groups.value.find { it.id == groupId }
+            ?: return UserGroupBalanceBreakdown() to emptyList()
+        val groupExp = _expenses.value.filter { it.groupId == groupId }
+        val groupSet = _settlements.value.filter { it.groupId == groupId }
+        val myUid = _currentUserId.value
+        return DebtSimplifier.computeUserBalanceAndUnsettledExpenses(group, groupExp, groupSet, myUid)
+    }
+
+    fun computeDirectionalOwedAmount(
+        groupId: String,
+        fromMemberId: String,
+        toMemberId: String
+    ): Long {
+        val group = _groups.value.find { it.id == groupId } ?: return 0L
+        val groupExp = _expenses.value.filter { it.groupId == groupId }
+        val groupSet = _settlements.value.filter { it.groupId == groupId }
+        return DebtSimplifier.computeDirectionalOwedAmount(
+            group = group,
+            expenses = groupExp,
+            settlements = groupSet,
+            fromMemberId = fromMemberId,
+            toMemberId = toMemberId
+        )
+    }
+
     fun computeMyNetInGroup(groupId: String): Long {
         val myUid = _currentUserId.value
         val myPhone = normalizeIndianPhone(_profile.value.phone)
@@ -384,9 +410,9 @@ class HisaabViewModel(
         var totalMilna = 0L
         var totalDena = 0L
         _groups.value.filter { !it.archived }.forEach { grp ->
-            val net = computeMyNetInGroup(grp.id)
-            if (net > 0) totalMilna += net
-            else if (net < 0) totalDena += (-net)
+            val (breakdown, _) = computeUserGroupBalanceBreakdown(grp.id)
+            totalMilna += breakdown.milnaHaiTotal
+            totalDena += breakdown.denaHaiTotal
         }
         val overallNet = totalMilna - totalDena
         return Triple(overallNet, totalMilna, totalDena)
@@ -793,7 +819,8 @@ class HisaabViewModel(
         amount: Long,
         method: String,
         note: String,
-        upiTransactionRef: String? = null
+        upiTransactionRef: String? = null,
+        status: String = if (method.equals("UPI", ignoreCase = true)) "PENDING_VERIFICATION" else "VERIFIED"
     ): HisaabSettlement {
         val uid = _currentUserId.value
         val group = _groups.value.find { it.id == groupId }
@@ -803,9 +830,19 @@ class HisaabViewModel(
         val toMember = groupMembers.find { it.id == toMemberId }
 
         val safeMethod = if (method.equals("UPI", ignoreCase = true)) "UPI" else "CASH"
-        val txRef = upiTransactionRef?.takeIf { it.isNotBlank() }
-            ?: if (safeMethod == "UPI") "UPI/${(400000000000L..499999999999L).random()}"
+        val safeStatus = when {
+            status.equals("PENDING_VERIFICATION", ignoreCase = true) -> "PENDING_VERIFICATION"
+            status.equals("DISPUTED", ignoreCase = true) -> "DISPUTED"
+            else -> "VERIFIED"
+        }
+        val cleanRef = upiTransactionRef?.takeIf { it.isNotBlank() }
+            ?: if (safeMethod == "UPI") "${(400000000000L..499999999999L).random()}"
             else "CASH/${(100000..999999).random()}"
+        val encodedRef = when (safeStatus) {
+            "PENDING_VERIFICATION" -> "PENDING:$cleanRef"
+            "DISPUTED" -> "DISPUTED:$cleanRef"
+            else -> "VERIFIED:$cleanRef"
+        }
         val now = System.currentTimeMillis()
         val settlement = HisaabSettlement(
             id = "set_${UUID.randomUUID().toString().take(8)}",
@@ -819,7 +856,8 @@ class HisaabViewModel(
             toUpiId = toMember?.upiId ?: "",
             amount = amount,
             method = safeMethod,
-            referenceId = txRef,
+            referenceId = encodedRef,
+            status = safeStatus,
             memberIds = memberIds,
             settledAt = now
         )
@@ -827,12 +865,23 @@ class HisaabViewModel(
         _settlements.value = listOf(settlement) + _settlements.value
         _lastSettlementReceipt.value = settlement
 
+        val actTitle = if (safeStatus == "PENDING_VERIFICATION") {
+            "${if (fromMemberId == uid) "You" else settlement.fromMemberName} submitted UPI payment to ${if (toMemberId == uid) "You" else settlement.toMemberName} (Pending Verification)"
+        } else {
+            "${if (fromMemberId == uid) "You" else settlement.fromMemberName} settled up with ${if (toMemberId == uid) "You" else settlement.toMemberName}"
+        }
+        val actSubtitle = if (safeStatus == "PENDING_VERIFICATION") {
+            "${group?.name ?: ""} • $safeMethod UTR: $cleanRef • Waiting for ${settlement.toMemberName} to verify"
+        } else {
+            "${group?.name ?: ""} • Paid via $safeMethod (Ref: $cleanRef)"
+        }
+
         val act = HisaabActivity(
             id = "act_${UUID.randomUUID().toString().take(8)}",
             ownerId = uid,
             type = "SETTLEMENT",
-            title = "${if (fromMemberId == uid) "You" else settlement.fromMemberName} settled up with ${if (toMemberId == uid) "You" else settlement.toMemberName}",
-            subtitle = "${group?.name ?: ""} • Paid via $safeMethod (Ref: $txRef)",
+            title = actTitle,
+            subtitle = actSubtitle,
             amount = amount,
             isPositive = true,
             groupId = groupId,
@@ -845,8 +894,98 @@ class HisaabViewModel(
         viewModelScope.launch {
             repository.recordSettlement(settlement, memberIds)
             repository.logActivity(act, memberIds)
+            if (safeStatus == "PENDING_VERIFICATION" && !toMemberId.startsWith("placeholder_") && toMemberId.isNotBlank() && toMemberId != uid) {
+                val notif = HisaabNotification(
+                    id = "not_${UUID.randomUUID().toString().take(8)}",
+                    ownerId = toMemberId,
+                    senderId = uid,
+                    type = "SETTLEMENT",
+                    title = "Verify UPI Payment (${DebtSimplifier.formatRupees(amount)})",
+                    body = "${settlement.fromMemberName} submitted UTR $cleanRef in ${group?.name ?: "group"}. Tap Verify & Approve once received in your bank.",
+                    groupId = groupId,
+                    amount = amount,
+                    isRead = false,
+                    createdAt = now
+                )
+                repository.addNotification(notif)
+            }
+        }
+        if (safeStatus == "PENDING_VERIFICATION") {
+            showToast("UPI payment submitted (UTR: $cleanRef) — pending ${settlement.toMemberName}'s verification")
         }
         return settlement
+    }
+
+    fun verifyAndApproveSettlement(settlementId: String) {
+        val target = _settlements.value.find { it.id == settlementId } ?: return
+        val uid = _currentUserId.value
+        val cleanUtr = target.cleanUtr
+        val updated = target.copy(
+            referenceId = "VERIFIED:$cleanUtr",
+            status = "VERIFIED"
+        )
+        _settlements.value = _settlements.value.map { if (it.id == settlementId) updated else it }
+        if (_lastSettlementReceipt.value?.id == settlementId) {
+            _lastSettlementReceipt.value = updated
+        }
+
+        val now = System.currentTimeMillis()
+        val act = HisaabActivity(
+            id = "act_${UUID.randomUUID().toString().take(8)}",
+            ownerId = uid,
+            type = "SETTLEMENT",
+            title = "${if (target.toMemberId == uid) "You" else target.toMemberName} verified & approved ${target.fromMemberName}'s payment",
+            subtitle = "${target.groupName} • ${DebtSimplifier.formatRupees(target.amount)} verified (UTR: $cleanUtr)",
+            amount = target.amount,
+            isPositive = true,
+            groupId = target.groupId,
+            expenseId = target.id,
+            memberIds = target.memberIds.ifEmpty { listOf(uid) },
+            createdAt = now
+        )
+        _activities.value = listOf(act) + _activities.value
+
+        viewModelScope.launch {
+            repository.updateSettlementStatus(target, "VERIFIED")
+            repository.logActivity(act, target.memberIds.ifEmpty { listOf(uid) })
+        }
+        showToast("Verified ${DebtSimplifier.formatRupees(target.amount)} (UTR: $cleanUtr) — group balance updated!")
+    }
+
+    fun disputeSettlement(settlementId: String) {
+        val target = _settlements.value.find { it.id == settlementId } ?: return
+        val uid = _currentUserId.value
+        val cleanUtr = target.cleanUtr
+        val updated = target.copy(
+            referenceId = "DISPUTED:$cleanUtr",
+            status = "DISPUTED"
+        )
+        _settlements.value = _settlements.value.map { if (it.id == settlementId) updated else it }
+        if (_lastSettlementReceipt.value?.id == settlementId) {
+            _lastSettlementReceipt.value = updated
+        }
+
+        val now = System.currentTimeMillis()
+        val act = HisaabActivity(
+            id = "act_${UUID.randomUUID().toString().take(8)}",
+            ownerId = uid,
+            type = "SETTLEMENT",
+            title = "${if (target.toMemberId == uid) "You" else target.toMemberName} disputed payment from ${target.fromMemberName} (Not Received)",
+            subtitle = "${target.groupName} • ${DebtSimplifier.formatRupees(target.amount)} (UTR: $cleanUtr) marked as disputed",
+            amount = target.amount,
+            isPositive = false,
+            groupId = target.groupId,
+            expenseId = target.id,
+            memberIds = target.memberIds.ifEmpty { listOf(uid) },
+            createdAt = now
+        )
+        _activities.value = listOf(act) + _activities.value
+
+        viewModelScope.launch {
+            repository.updateSettlementStatus(target, "DISPUTED")
+            repository.logActivity(act, target.memberIds.ifEmpty { listOf(uid) })
+        }
+        showToast("Disputed payment of ${DebtSimplifier.formatRupees(target.amount)} — balance remains unsettled.")
     }
 
     fun selectSettlementReceipt(settlementId: String) {

@@ -815,6 +815,17 @@ class HisaabRepository(private val db: FirebaseFirestore) {
             docPath = docRef.path
             val safeMemberIds = (memberIds + uid).distinct()
             val safeMethod = if (settlement.method.equals("UPI", ignoreCase = true)) "UPI" else "CASH"
+            val safeStatus = when {
+                settlement.effectiveStatus == "PENDING_VERIFICATION" -> "PENDING_VERIFICATION"
+                settlement.effectiveStatus == "DISPUTED" -> "DISPUTED"
+                else -> "VERIFIED"
+            }
+            val cleanRef = settlement.cleanUtr.ifEmpty { "$safeMethod/${System.currentTimeMillis()}" }
+            val encodedRef = when (safeStatus) {
+                "PENDING_VERIFICATION" -> "PENDING:$cleanRef"
+                "DISPUTED" -> "DISPUTED:$cleanRef"
+                else -> "VERIFIED:$cleanRef"
+            }.take(80)
 
             docRef.set(
                 mapOf(
@@ -829,7 +840,8 @@ class HisaabRepository(private val db: FirebaseFirestore) {
                     "toUpiId" to settlement.toUpiId.take(80),
                     "amount" to settlement.amount.coerceIn(1L, 100000000L),
                     "method" to safeMethod,
-                    "referenceId" to settlement.referenceId.take(80).ifEmpty { "$safeMethod/${System.currentTimeMillis()}" },
+                    "referenceId" to encodedRef,
+                    "status" to safeStatus,
                     "memberIds" to safeMemberIds,
                     "settledAt" to (if (settlement.settledAt > 0) settlement.settledAt else System.currentTimeMillis())
                 )
@@ -839,6 +851,63 @@ class HisaabRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateSettlementStatus(
+        settlement: SettlementRecord,
+        newStatus: String
+    ): Result<SettlementRecord> {
+        var docPath = "settlements/${settlement.id}"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("settlements").document(settlement.id)
+            docPath = docRef.path
+            val safeMethod = if (settlement.method.equals("UPI", ignoreCase = true)) "UPI" else "CASH"
+            val safeStatus = when {
+                newStatus.equals("PENDING_VERIFICATION", ignoreCase = true) -> "PENDING_VERIFICATION"
+                newStatus.equals("DISPUTED", ignoreCase = true) -> "DISPUTED"
+                else -> "VERIFIED"
+            }
+            val cleanRef = settlement.cleanUtr.ifEmpty { "$safeMethod/${settlement.settledAt}" }
+            val encodedRef = when (safeStatus) {
+                "PENDING_VERIFICATION" -> "PENDING:$cleanRef"
+                "DISPUTED" -> "DISPUTED:$cleanRef"
+                else -> "VERIFIED:$cleanRef"
+            }.take(80)
+            val safeMemberIds = (settlement.memberIds + uid).distinct()
+
+            docRef.set(
+                mapOf(
+                    "id" to settlement.id,
+                    "ownerId" to settlement.ownerId.ifBlank { uid },
+                    "groupId" to settlement.groupId,
+                    "groupName" to settlement.groupName.take(80).ifEmpty { "Group" },
+                    "fromMemberId" to settlement.fromMemberId,
+                    "fromMemberName" to settlement.fromMemberName.take(80).ifEmpty { "Member" },
+                    "toMemberId" to settlement.toMemberId,
+                    "toMemberName" to settlement.toMemberName.take(80).ifEmpty { "Member" },
+                    "toUpiId" to settlement.toUpiId.take(80),
+                    "amount" to settlement.amount.coerceIn(1L, 100000000L),
+                    "method" to safeMethod,
+                    "referenceId" to encodedRef,
+                    "status" to safeStatus,
+                    "memberIds" to safeMemberIds,
+                    "settledAt" to (if (settlement.settledAt > 0) settlement.settledAt else System.currentTimeMillis())
+                )
+            ).await()
+
+            Result.success(
+                settlement.copy(
+                    referenceId = encodedRef,
+                    status = safeStatus
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
     }

@@ -26,7 +26,9 @@ import com.example.data.*
 import com.example.ui.components.HisaabBottomNavBar
 import com.example.ui.screens.*
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalHisaabStrings
+import com.example.ui.theme.appLanguageFromCode
 import com.example.ui.theme.stringsForLanguage
 import com.example.viewmodel.BuddyAiViewModel
 import com.example.viewmodel.HisaabViewModel
@@ -209,7 +211,12 @@ fun HisaabAppRoot(
     }
     val unreadNotifCount = remember(notifications) { notifications.count { it.isUnread } }
 
-    CompositionLocalProvider(LocalHisaabStrings provides stringsForLanguage(profile.language)) {
+    val activeStrings = stringsForLanguage(profile.language)
+    val activeAppLanguage = appLanguageFromCode(profile.language)
+    CompositionLocalProvider(
+        LocalHisaabStrings provides activeStrings,
+        LocalAppLanguage provides activeAppLanguage
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -401,10 +408,12 @@ fun HisaabAppRoot(
                         val group = groups.find { it.id == dest.groupId } ?: groups.firstOrNull()
                         if (group != null) {
                             val groupExpenses = expenses.filter { it.groupId == group.id }
+                            val groupSettlements = settlements.filter { it.groupId == group.id }
                             val myNet = hisaabViewModel.computeMyNetInGroup(group.id)
                             val totalSpend = hisaabViewModel.computeGroupTotalSpent(group.id)
                             val memberNets = hisaabViewModel.computeGroupMemberBalances(group.id)
                             val suggested = hisaabViewModel.computeSuggestedSettlements(group.id)
+                            val (userBreakdown, unsettledBills) = hisaabViewModel.computeUserGroupBalanceBreakdown(group.id)
 
                             GroupDetailScreen(
                                 group = group,
@@ -414,6 +423,9 @@ fun HisaabAppRoot(
                                 totalGroupSpend = totalSpend,
                                 memberNetBalances = memberNets,
                                 suggestedSettlements = suggested,
+                                userBalanceBreakdown = userBreakdown,
+                                unsettledExpenses = unsettledBills,
+                                groupSettlements = groupSettlements,
                                 pendingUndoExpense = pendingUndoExpense,
                                 undoSecondsRemaining = undoSecondsRemaining,
                                 initialTab = dest.initialTab,
@@ -433,6 +445,12 @@ fun HisaabAppRoot(
                                 },
                                 onSendReminder = { targetMemberId, memberName, amount ->
                                     hisaabViewModel.sendPaymentReminder(group.id, targetMemberId, memberName, amount)
+                                },
+                                onApproveSettlement = { settlementId ->
+                                    hisaabViewModel.verifyAndApproveSettlement(settlementId)
+                                },
+                                onDisputeSettlement = { settlementId ->
+                                    hisaabViewModel.disputeSettlement(settlementId)
                                 },
                                 onUndoDelete = {
                                     hisaabViewModel.undoDeleteExpense()
@@ -494,6 +512,16 @@ fun HisaabAppRoot(
                                     hisaabViewModel.deleteExpenseWithUndo(expense.id)
                                     popBack()
                                 },
+                                onSettleExpense = { fromId, toId, amt ->
+                                    navigateTo(
+                                        HisaabDestination.SettleUp(
+                                            groupId = expense.groupId,
+                                            fromMemberId = fromId,
+                                            toMemberId = toId,
+                                            amount = amt
+                                        )
+                                    )
+                                },
                                 onAddComment = { commentText ->
                                     hisaabViewModel.addCommentToExpense(expense.id, commentText)
                                 }
@@ -512,9 +540,12 @@ fun HisaabAppRoot(
                                 initialFromMemberId = dest.fromMemberId,
                                 initialToMemberId = dest.toMemberId,
                                 initialAmount = dest.amount,
+                                computeDirectionalOwed = { gId, fromId, toId ->
+                                    hisaabViewModel.computeDirectionalOwedAmount(gId, fromId, toId)
+                                },
                                 onBack = { popBack() },
-                                onRecordSettlement = { gId, fromId, toId, amt, method, note, upiRef ->
-                                    hisaabViewModel.recordSettlement(gId, fromId, toId, amt, method, note, upiRef)
+                                onRecordSettlement = { gId, fromId, toId, amt, method, note, upiRef, status ->
+                                    hisaabViewModel.recordSettlement(gId, fromId, toId, amt, method, note, upiRef, status)
                                 },
                                 onSettlementRecorded = { recorded ->
                                     navStack.removeAt(navStack.lastIndex)

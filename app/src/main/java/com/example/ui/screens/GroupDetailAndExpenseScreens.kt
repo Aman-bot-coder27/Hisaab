@@ -32,6 +32,7 @@ import com.example.ui.components.*
 import com.example.ui.theme.FiraCodeFontFamily
 import com.example.ui.theme.HisaabColors
 import com.example.ui.theme.HisaabMonoTextStyles
+import com.example.ui.theme.LocalHisaabStrings
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -47,6 +48,9 @@ fun GroupDetailScreen(
     totalGroupSpend: Long,
     memberNetBalances: List<MemberNetBalance>,
     suggestedSettlements: List<SuggestedSettlement>,
+    userBalanceBreakdown: UserGroupBalanceBreakdown = UserGroupBalanceBreakdown(),
+    unsettledExpenses: List<UnsettledExpenseItem> = emptyList(),
+    groupSettlements: List<HisaabSettlement> = emptyList(),
     pendingUndoExpense: HisaabExpense?,
     undoSecondsRemaining: Int,
     initialTab: Int = 0,
@@ -59,8 +63,11 @@ fun GroupDetailScreen(
     onOpenSettleUp: (fromId: String?, toId: String?, amount: Long?) -> Unit,
     onToggleSimplifyDebts: (Boolean) -> Unit,
     onSendReminder: (targetMemberId: String, memberName: String, amount: Long) -> Unit,
+    onApproveSettlement: (String) -> Unit = {},
+    onDisputeSettlement: (String) -> Unit = {},
     onUndoDelete: () -> Unit
 ) {
+    val strings = LocalHisaabStrings.current
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
     Column(
@@ -73,7 +80,7 @@ fun GroupDetailScreen(
         // Top Header with Buddy & Group Settings icons
         HisaabTopBar(
             title = group.name,
-            subtitle = "${group.type} • ${group.members.size} members",
+            subtitle = "${group.type} • ${group.members.size} ${strings.tr("members", "members", "सदस्य")}",
             onBackClick = onBack,
             trailingContent = {
                 IconButton(
@@ -110,7 +117,11 @@ fun GroupDetailScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Deleted \"${pendingUndoExpense.title}\" (${undoSecondsRemaining}s left)",
+                    text = strings.tr(
+                        en = "Deleted \"${pendingUndoExpense.title}\" (${undoSecondsRemaining}s left)",
+                        hinglish = "Deleted \"${pendingUndoExpense.title}\" (${undoSecondsRemaining}s baaki)",
+                        hi = "\"${pendingUndoExpense.title}\" हटाया गया (${undoSecondsRemaining} सेकंड बाकी)"
+                    ),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = HisaabColors.error
                 )
@@ -119,7 +130,7 @@ fun GroupDetailScreen(
                     modifier = Modifier.testTag("undo_delete_expense_button")
                 ) {
                     Text(
-                        text = "UNDO",
+                        text = strings.tr("UNDO", "UNDO", "वापस लाएं"),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = HisaabColors.error
                     )
@@ -146,30 +157,35 @@ fun GroupDetailScreen(
                     ) {
                         Column {
                             Text(
-                                text = when {
-                                    myNetBalance > 0L -> "AAPKO MILNA HAI"
-                                    myNetBalance < 0L -> "AAPKO DENA HAI"
-                                    else -> "YOUR GROUP BALANCE"
-                                },
+                                text = strings.youAreOwedLabel.uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            RupeeText(
-                                amount = myNetBalance,
-                                signed = true,
-                                style = HisaabMonoTextStyles.ScreenStat,
-                                color = when {
-                                    myNetBalance > 0L -> HisaabColors.success
-                                    myNetBalance < 0L -> HisaabColors.error
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                }
+                            Text(
+                                text = "+${DebtSimplifier.formatRupees(userBalanceBreakdown.milnaHaiTotal)}",
+                                style = HisaabMonoTextStyles.CardAmount.copy(fontWeight = FontWeight.Bold),
+                                color = if (userBalanceBreakdown.milnaHaiTotal > 0L) HisaabColors.success else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = strings.youOweLabel.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "−${DebtSimplifier.formatRupees(userBalanceBreakdown.denaHaiTotal)}",
+                                style = HisaabMonoTextStyles.CardAmount.copy(fontWeight = FontWeight.Bold),
+                                color = if (userBalanceBreakdown.denaHaiTotal > 0L) HisaabColors.error else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = "TOTAL GROUP SPEND",
+                                text = strings.tr("TOTAL SPEND", "TOTAL SPEND", "कुल खर्च"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -217,7 +233,7 @@ fun GroupDetailScreen(
                                 .testTag("group_add_member_chip")
                         ) {
                             Text(
-                                text = "+ Add member",
+                                text = strings.tr("+ Add member", "+ Member jodein", "+ सदस्य जोड़ें"),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -235,7 +251,10 @@ fun GroupDetailScreen(
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                     .padding(4.dp)
             ) {
-                val tabs = listOf("Expenses (${expenses.size})", "Balances")
+                val tabs = listOf(
+                    "${strings.tr("Expenses", "Expenses", "खर्चे")} (${expenses.size})",
+                    strings.tr("Balances", "Balances", "बकाया")
+                )
                 tabs.forEachIndexed { index, label ->
                     val isSelected = selectedTab == index
                     Box(
@@ -280,9 +299,15 @@ fun GroupDetailScreen(
                     currentUserId = currentUserId,
                     memberNetBalances = memberNetBalances,
                     suggestedSettlements = suggestedSettlements,
+                    userBalanceBreakdown = userBalanceBreakdown,
+                    unsettledExpenses = unsettledExpenses,
+                    groupSettlements = groupSettlements,
                     onToggleSimplifyDebts = onToggleSimplifyDebts,
+                    onOpenExpenseDetail = onOpenExpenseDetail,
                     onOpenSettleUp = onOpenSettleUp,
-                    onSendReminder = onSendReminder
+                    onSendReminder = onSendReminder,
+                    onApproveSettlement = onApproveSettlement,
+                    onDisputeSettlement = onDisputeSettlement
                 )
             }
         }
@@ -311,13 +336,13 @@ fun GroupDetailScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.CurrencyRupee,
-                        contentDescription = "Settle up",
+                        contentDescription = strings.settleUpLabel,
                         tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Settle up",
+                        text = strings.settleUpLabel,
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1,
@@ -344,7 +369,7 @@ fun GroupDetailScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "+ Add expense",
+                        text = strings.tr("+ Add expense", "+ Kharch jodein", "+ खर्च जोड़ें"),
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         softWrap = false
@@ -362,6 +387,7 @@ private fun GroupExpensesTabContent(
     onOpenExpenseDetail: (String) -> Unit,
     onOpenAddExpense: () -> Unit
 ) {
+    val strings = LocalHisaabStrings.current
     if (expenses.isEmpty()) {
         Column(
             modifier = Modifier
@@ -371,19 +397,27 @@ private fun GroupExpensesTabContent(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "Abhi tak koi expense nahi hai",
+                text = strings.tr(
+                    en = "No expenses added yet",
+                    hinglish = "Abhi tak koi expense nahi hai",
+                    hi = "अभी तक कोई खर्च नहीं जोड़ा गया है"
+                ),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Tap '+ Add expense' below to split your first bill.",
+                text = strings.tr(
+                    en = "Tap '+ Add expense' below to split your first bill.",
+                    hinglish = "Pehla bill split karne ke liye neeche '+ Kharch jodein' dabayein.",
+                    hi = "अपना पहला बिल बांटने के लिए नीचे '+ खर्च जोड़ें' दबाएं।"
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(14.dp))
             OutlinedButton(onClick = onOpenAddExpense) {
-                Text("+ Add first expense")
+                Text(strings.tr("+ Add first expense", "+ Pehla kharch jodein", "+ पहला खर्च जोड़ें"))
             }
         }
         return
@@ -458,7 +492,7 @@ private fun GroupExpensesTabContent(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Paid by ${if (expense.paidById == currentUserId) "You" else expense.paidByName} (${DebtSimplifier.formatRupees(expense.amount)}) • ${expense.splitType}",
+                                    text = "${strings.tr("Paid by", "Paid by", "भुगतान:")} ${if (expense.paidById == currentUserId) strings.tr("You", "Aap", "आप") else expense.paidByName} (${DebtSimplifier.formatRupees(expense.amount)}) • ${expense.splitType}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -480,9 +514,9 @@ private fun GroupExpensesTabContent(
                             )
                             Text(
                                 text = when {
-                                    myDelta > 0L -> "Milna hai"
-                                    myDelta < 0L -> "Dena hai"
-                                    else -> "Settled"
+                                    myDelta > 0L -> strings.youAreOwedLabel
+                                    myDelta < 0L -> strings.youOweLabel
+                                    else -> strings.settledLabel
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = when {
@@ -522,6 +556,7 @@ fun AddOrEditExpenseScreen(
     ) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
+    val strings = LocalHisaabStrings.current
     val isEditMode = existingExpense != null
 
     var title by remember {
@@ -568,7 +603,13 @@ fun AddOrEditExpenseScreen(
 
     val openSplitOptionsIfValid: () -> Unit = {
         if (amountInput.isBlank() || parsedAmountDouble <= 0.0 || totalAmount <= 0L) {
-            onShowMessage("Pehle expense amount daalein")
+            onShowMessage(
+                strings.tr(
+                    en = "Please enter the expense amount first",
+                    hinglish = "Pehle expense amount daalein",
+                    hi = "कृपया पहले खर्च की राशि दर्ज करें"
+                )
+            )
         } else {
             showSplitOptionsModal = true
         }
@@ -674,8 +715,16 @@ fun AddOrEditExpenseScreen(
             .navigationBarsPadding()
     ) {
         HisaabTopBar(
-            title = if (isEditMode) "Edit Expense · ${group.name}" else "Add Expense · ${group.name}",
-            subtitle = if (smartDraft != null) "Pre-filled by Buddy Smart Draft" else "Naya kharch jodein",
+            title = if (isEditMode) {
+                "${strings.tr("Edit Expense", "Expense Edit Karein", "खर्च संपादित करें")} · ${group.name}"
+            } else {
+                "${strings.tr("Add Expense", "Kharch Jodein", "खर्च जोड़ें")} · ${group.name}"
+            },
+            subtitle = if (smartDraft != null) {
+                strings.tr("Pre-filled by Buddy Smart Draft", "Buddy Smart Draft se bhara gaya", "बडी स्मार्ट ड्राफ्ट द्वारा भरा गया")
+            } else {
+                strings.tr("Split a new bill with your group", "Naya kharch jodein", "नया खर्च जोड़ें")
+            },
             onBackClick = onBack,
             trailingContent = {
                 // Date chip
@@ -722,7 +771,7 @@ fun AddOrEditExpenseScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "ENTER AMOUNT (₹ INR)",
+                        text = strings.tr("ENTER AMOUNT (₹ INR)", "AMOUNT DAALEIN (₹ INR)", "राशि दर्ज करें (₹ INR)"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -759,7 +808,15 @@ fun AddOrEditExpenseScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("expense_title_input"),
-                        label = { Text("Kis cheez ka kharch? (Description)") },
+                        label = {
+                            Text(
+                                strings.tr(
+                                    en = "What was this expense for? (Description)",
+                                    hinglish = "Kis cheez ka kharch? (Description)",
+                                    hi = "यह खर्च किस लिए था? (विवरण)"
+                                )
+                            )
+                        },
                         placeholder = { Text("e.g., Beach Shack Dinner at Thalassa") },
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp)
@@ -987,7 +1044,13 @@ fun AddOrEditExpenseScreen(
             Button(
                 onClick = {
                     if (parsedAmountDouble <= 0.0 || totalAmount <= 0L) {
-                        onShowMessage("Please enter a valid ₹ amount greater than 0")
+                        onShowMessage(
+                            strings.tr(
+                                en = "Please enter a valid ₹ amount greater than 0",
+                                hinglish = "Kripya ₹0 se bada amount daalein",
+                                hi = "कृपया ₹0 से बड़ी राशि दर्ज करें"
+                            )
+                        )
                     } else {
                         val finalTitle = title.trim().ifBlank { "$selectedCategory Expense" }
                         onSaveExpense(
@@ -1012,8 +1075,11 @@ fun AddOrEditExpenseScreen(
                 Icon(imageVector = Icons.Default.Check, contentDescription = "Save")
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isEditMode) "Save changes (${DebtSimplifier.formatRupeesDecimal(parsedAmountDouble)})"
-                    else "Save expense (${DebtSimplifier.formatRupeesDecimal(parsedAmountDouble)})",
+                    text = if (isEditMode) {
+                        "${strings.tr("Save changes", "Changes save karein", "बदलाव सहेजें")} (${DebtSimplifier.formatRupeesDecimal(parsedAmountDouble)})"
+                    } else {
+                        "${strings.tr("Save expense", "Kharch save karein", "खर्च सहेजें")} (${DebtSimplifier.formatRupeesDecimal(parsedAmountDouble)})"
+                    },
                     style = MaterialTheme.typography.titleSmall
                 )
             }
@@ -1024,7 +1090,15 @@ fun AddOrEditExpenseScreen(
     if (showPaidByDialog) {
         AlertDialog(
             onDismissRequest = { showPaidByDialog = false },
-            title = { Text("Kisne pay kiya? (Paid by)") },
+            title = {
+                Text(
+                    strings.tr(
+                        en = "Who paid for this bill?",
+                        hinglish = "Kisne pay kiya?",
+                        hi = "यह बिल किसने चुकाया?"
+                    )
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     group.members.forEach { member ->
@@ -1274,6 +1348,7 @@ fun SplitOptionsScreen(
         }
     }
 
+    val strings = LocalHisaabStrings.current
     // Calculate live validation & resulting splits
     val currentPctSum: Int
     val isValid: Boolean
@@ -1286,9 +1361,17 @@ fun SplitOptionsScreen(
             isValid = count > 0
             val perHeadDouble = if (count > 0) totalExpenseAmount / count.toDouble() else 0.0
             validationBannerText = if (isValid) {
-                "Equally split: ${DebtSimplifier.formatRupeesDecimal(perHeadDouble)} per person ($count members)"
+                strings.tr(
+                    en = "Equally split: ${DebtSimplifier.formatRupeesDecimal(perHeadDouble)} per person ($count members)",
+                    hinglish = "Barabar split: ${DebtSimplifier.formatRupeesDecimal(perHeadDouble)} per person ($count members)",
+                    hi = "बराबर बंटवारा: ${DebtSimplifier.formatRupeesDecimal(perHeadDouble)} प्रति व्यक्ति ($count सदस्य)"
+                )
             } else {
-                "Kam se kam 1 member select karein"
+                strings.tr(
+                    en = "Select at least 1 member",
+                    hinglish = "Kam se kam 1 member select karein",
+                    hi = "कम से कम 1 सदस्य चुनें"
+                )
             }
         }
         "Exact" -> {
@@ -1300,10 +1383,26 @@ fun SplitOptionsScreen(
             val hasSubRupeeViolation = totalExpenseAmount >= activeExactCount && rawExactDoubles.any { it > 0.0 && it < 1.0 }
             isValid = kotlin.math.abs(diffDouble) < 0.005 && !hasSubRupeeViolation
             validationBannerText = when {
-                diffDouble > 0.005 -> "${DebtSimplifier.formatRupeesDecimal(diffDouble)} baaki hai — Total ${DebtSimplifier.formatRupeesDecimal(currentAllocatedDouble)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}"
-                diffDouble < -0.005 -> "${DebtSimplifier.formatRupeesDecimal(-diffDouble)} zyada ho gaya — Total ${DebtSimplifier.formatRupeesDecimal(currentAllocatedDouble)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}"
-                hasSubRupeeViolation -> "Min ₹1.00 required per active member (tap Auto-Fix ₹0)"
-                else -> "Exact match! Total ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}"
+                diffDouble > 0.005 -> strings.tr(
+                    en = "${DebtSimplifier.formatRupeesDecimal(diffDouble)} remaining — Total ${DebtSimplifier.formatRupeesDecimal(currentAllocatedDouble)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}",
+                    hinglish = "${DebtSimplifier.formatRupeesDecimal(diffDouble)} baaki hai — Total ${DebtSimplifier.formatRupeesDecimal(currentAllocatedDouble)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}",
+                    hi = "${DebtSimplifier.formatRupeesDecimal(diffDouble)} बाकी है — कुल ${DebtSimplifier.formatRupeesDecimal(currentAllocatedDouble)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}"
+                )
+                diffDouble < -0.005 -> strings.tr(
+                    en = "${DebtSimplifier.formatRupeesDecimal(-diffDouble)} exceeded — Total ${DebtSimplifier.formatRupeesDecimal(currentAllocatedDouble)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}",
+                    hinglish = "${DebtSimplifier.formatRupeesDecimal(-diffDouble)} zyada ho gaya — Total ${DebtSimplifier.formatRupeesDecimal(currentAllocatedDouble)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}",
+                    hi = "${DebtSimplifier.formatRupeesDecimal(-diffDouble)} अधिक हो गया — कुल ${DebtSimplifier.formatRupeesDecimal(currentAllocatedDouble)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}"
+                )
+                hasSubRupeeViolation -> strings.tr(
+                    en = "Min ₹1.00 required per active member (tap Auto-Fix ₹0)",
+                    hinglish = "Har active member ka hissa kam se kam ₹1.00 hona chahiye",
+                    hi = "प्रत्येक सक्रिय सदस्य का हिस्सा कम से कम ₹1.00 होना चाहिए"
+                )
+                else -> strings.tr(
+                    en = "Exact match! Total ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}",
+                    hinglish = "Exact match! Total ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}",
+                    hi = "सही मिलान! कुल ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)} / ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}"
+                )
             }
         }
         "%" -> {
@@ -1311,9 +1410,21 @@ fun SplitOptionsScreen(
             val diffPct = 100 - currentPctSum
             isValid = diffPct == 0
             validationBannerText = when {
-                diffPct > 0 -> "${diffPct}% baaki hai — Total ${currentPctSum}% / 100%"
-                diffPct < 0 -> "${-diffPct}% zyada ho gaya — Total ${currentPctSum}% / 100%"
-                else -> "100% allocated (${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)})"
+                diffPct > 0 -> strings.tr(
+                    en = "${diffPct}% remaining — Total ${currentPctSum}% / 100%",
+                    hinglish = "${diffPct}% baaki hai — Total ${currentPctSum}% / 100%",
+                    hi = "${diffPct}% बाकी है — कुल ${currentPctSum}% / 100%"
+                )
+                diffPct < 0 -> strings.tr(
+                    en = "${-diffPct}% exceeded — Total ${currentPctSum}% / 100%",
+                    hinglish = "${-diffPct}% zyada ho gaya — Total ${currentPctSum}% / 100%",
+                    hi = "${-diffPct}% अधिक हो गया — कुल ${currentPctSum}% / 100%"
+                )
+                else -> strings.tr(
+                    en = "100% allocated (${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)})",
+                    hinglish = "100% allocated (${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)})",
+                    hi = "100% आवंटित (${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)})"
+                )
             }
         }
         else -> { // Shares
@@ -1321,9 +1432,17 @@ fun SplitOptionsScreen(
             isValid = totalSharesCount in 1..maxAllowedShares
             val perShareDouble = if (totalSharesCount > 0) totalExpenseAmount / totalSharesCount.toDouble() else 0.0
             validationBannerText = if (totalSharesCount > 0) {
-                "$totalSharesCount total shares • ${DebtSimplifier.formatRupeesDecimal(perShareDouble)} per share"
+                strings.tr(
+                    en = "$totalSharesCount total shares • ${DebtSimplifier.formatRupeesDecimal(perShareDouble)} per share",
+                    hinglish = "$totalSharesCount total shares • ${DebtSimplifier.formatRupeesDecimal(perShareDouble)} per share",
+                    hi = "$totalSharesCount कुल हिस्से • ${DebtSimplifier.formatRupeesDecimal(perShareDouble)} प्रति हिस्सा"
+                )
             } else {
-                "Total shares must be at least 1"
+                strings.tr(
+                    en = "Total shares must be at least 1",
+                    hinglish = "Kam se kam 1 share hona chahiye",
+                    hi = "कम से कम 1 हिस्सा होना चाहिए"
+                )
             }
         }
     }
@@ -1336,8 +1455,12 @@ fun SplitOptionsScreen(
             .navigationBarsPadding()
     ) {
         HisaabTopBar(
-            title = "Split Options · ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}",
-            subtitle = "Equally, Exact ₹, Percentage %, ya Shares",
+            title = "${strings.tr("Split Options", "Split Options", "बंटवारे के विकल्प")} · ${DebtSimplifier.formatRupeesDecimal(totalExpenseAmount)}",
+            subtitle = strings.tr(
+                en = "Equally, Exact ₹, Percentage %, or Shares",
+                hinglish = "Equally, Exact ₹, Percentage %, ya Shares",
+                hi = "बराबर, निश्चित ₹, प्रतिशत %, या हिस्से"
+            ),
             onBackClick = onBack,
             trailingContent = {
                 if (selectedMode == "Exact" && !isValid) {
@@ -1785,10 +1908,27 @@ fun ExpenseDetailScreen(
     onBack: () -> Unit,
     onEditExpense: () -> Unit,
     onDeleteExpense: () -> Unit,
-    onAddComment: (String) -> Unit
+    onAddComment: (String) -> Unit,
+    onSettleExpense: (fromMemberId: String?, toMemberId: String?, owedAmount: Long) -> Unit = { _, _, _ -> }
 ) {
+    val strings = LocalHisaabStrings.current
     var commentText by remember { mutableStateOf("") }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+
+    val myShareOnBill = expense.splits.find { it.memberId == currentUserId }?.amount ?: 0L
+    val isPaidByCurrentUser = expense.paidById == currentUserId
+    val otherMemberSplits = expense.splits.filter { it.memberId != expense.paidById && it.amount > 0L }
+    val owedAmountForThisExpense = if (isPaidByCurrentUser) {
+        otherMemberSplits.sumOf { it.amount }
+    } else {
+        myShareOnBill
+    }
+    val settleFromId = if (isPaidByCurrentUser) {
+        otherMemberSplits.firstOrNull()?.memberId
+    } else {
+        currentUserId
+    }
+    val settleToId = expense.paidById
 
     Column(
         modifier = Modifier
@@ -1798,7 +1938,7 @@ fun ExpenseDetailScreen(
             .navigationBarsPadding()
     ) {
         HisaabTopBar(
-            title = "Expense Detail",
+            title = strings.tr("Expense Detail", "Expense Detail", "खर्च का विवरण"),
             subtitle = "$groupName • ${expense.dateLabel}",
             onBackClick = onBack,
             trailingContent = {
@@ -1853,7 +1993,7 @@ fun ExpenseDetailScreen(
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "${expense.category} • ${expense.splitType} split",
+                                text = "${expense.category} • ${expense.splitType} ${strings.tr("split", "split", "बंटवारा")}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -1878,10 +2018,41 @@ fun ExpenseDetailScreen(
                     )
 
                     Text(
-                        text = "Paid by ${if (expense.paidById == currentUserId) "You (${expense.paidByName})" else expense.paidByName}",
+                        text = "${strings.tr("Paid by", "Paid by", "भुगतान किया:")} ${if (expense.paidById == currentUserId) "${strings.tr("You", "Aap", "आप")} (${expense.paidByName})" else expense.paidByName}",
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
+
+                    if (owedAmountForThisExpense > 0L && settleFromId != null && settleToId.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Button(
+                            onClick = {
+                                onSettleExpense(settleFromId, settleToId, owedAmountForThisExpense)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .testTag("settle_this_expense_button"),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                                contentColor = MaterialTheme.colorScheme.onSecondary
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CurrencyRupee,
+                                contentDescription = strings.settleThisExpenseLabel,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "${strings.settleThisExpenseLabel} (${DebtSimplifier.formatRupees(owedAmountForThisExpense)})",
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1892,7 +2063,7 @@ fun ExpenseDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "SPLIT BREAKDOWN (${expense.splits.size} MEMBERS)",
+                        text = "${strings.splitBreakdownLabel.uppercase()} (${expense.splits.size} ${strings.tr("MEMBERS", "MEMBERS", "सदस्य")})",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1916,13 +2087,18 @@ fun ExpenseDetailScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = if (split.memberId == currentUserId) "You ($resolvedName)" else resolvedName,
+                                        text = if (split.memberId == currentUserId) "${strings.tr("You", "Aap", "आप")} ($resolvedName)" else resolvedName,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = if (isPayer) "Paid ${DebtSimplifier.formatRupees(expense.amount)} • Owes ${DebtSimplifier.formatRupees(split.amount)}"
-                                        else "Owes ${DebtSimplifier.formatRupees(split.amount)}",
+                                        text = if (isPayer) {
+                                            val paidPrefix = strings.tr("Paid", "Paid", "भुगतान")
+                                            "$paidPrefix ${DebtSimplifier.formatRupees(expense.amount)} · ${strings.yourShareLabel} ${DebtSimplifier.formatRupees(split.amount)}"
+                                        } else {
+                                            val owesPrefix = strings.tr("Owes", "Dena Hai", "देना है")
+                                            "$owesPrefix ${DebtSimplifier.formatRupees(split.amount)}"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (isPayer) HisaabColors.success else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1946,14 +2122,18 @@ fun ExpenseDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "COMMENTS & NOTES (${expense.comments.size})",
+                        text = "${strings.tr("COMMENTS & NOTES", "COMMENTS & NOTES", "टिप्पणियां और नोट्स")} (${expense.comments.size})",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     if (expense.comments.isEmpty()) {
                         Text(
-                            text = "Koi comment nahi hai. Receipt note ya hisaab query neeche likhein.",
+                            text = strings.tr(
+                                en = "No comments yet. Add a receipt note or balance question below.",
+                                hinglish = "Koi comment nahi hai. Receipt note ya hisaab query neeche likhein.",
+                                hi = "अभी तक कोई टिप्पणी नहीं है। नीचे रसीद नोट या सवाल लिखें।"
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2014,7 +2194,15 @@ fun ExpenseDetailScreen(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("expense_comment_input"),
-                    placeholder = { Text("Add a comment (e.g., Bill split checked)...") },
+                    placeholder = {
+                        Text(
+                            strings.tr(
+                                en = "Add a comment (e.g., Bill split checked)...",
+                                hinglish = "Comment likhein (e.g., Bill split checked)...",
+                                hi = "टिप्पणी लिखें (उदा. बिल जांच लिया गया)..."
+                            )
+                        )
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(999.dp)
                 )
@@ -2041,19 +2229,23 @@ fun ExpenseDetailScreen(
         }
     }
 
-    // Delete Confirmation Dialog ("Expense hatayein? Undo available for 5s")
+    // Delete Confirmation Dialog
     if (showDeleteConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
             title = {
                 Text(
-                    text = "Expense hatayein? (Delete Expense)",
+                    text = strings.tr("Delete Expense?", "Expense hatayein?", "खर्च हटाएं?"),
                     style = MaterialTheme.typography.titleMedium
                 )
             },
             text = {
                 Text(
-                    text = "\"${expense.title}\" (${DebtSimplifier.formatRupees(expense.amount)}) group ledger se hataya jayega. Undo available for 5s on the group screen.",
+                    text = strings.tr(
+                        en = "\"${expense.title}\" (${DebtSimplifier.formatRupees(expense.amount)}) will be removed from the group ledger. Undo is available for 5s on the group screen.",
+                        hinglish = "\"${expense.title}\" (${DebtSimplifier.formatRupees(expense.amount)}) group ledger se hataya jayega. Group screen par 5s ke liye Undo milega.",
+                        hi = "\"${expense.title}\" (${DebtSimplifier.formatRupees(expense.amount)}) ग्रुप खाते से हटा दिया जाएगा। 5 सेकंड तक वापस लाने का विकल्प उपलब्ध रहेगा।"
+                    ),
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -2069,12 +2261,12 @@ fun ExpenseDetailScreen(
                     ),
                     modifier = Modifier.testTag("confirm_delete_expense_button")
                 ) {
-                    Text("Delete · Undo 5s")
+                    Text(strings.tr("Delete · Undo 5s", "Hatayein · Undo 5s", "हटाएं · 5s वापसी"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text("Cancel")
+                    Text(strings.tr("Cancel", "Cancel", "रद्द करें"))
                 }
             }
         )

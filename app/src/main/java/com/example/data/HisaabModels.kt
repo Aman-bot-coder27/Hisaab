@@ -248,16 +248,67 @@ data class SettlementRecord(
     val amount: Long = 0L,
     val method: String = "UPI", // "UPI" or "CASH"
     val referenceId: String = "",
+    val status: String = "", // "VERIFIED", "PENDING_VERIFICATION", "DISPUTED"
     val memberIds: List<String> = emptyList(),
     val settledAt: Long = System.currentTimeMillis()
 ) {
-    val upiTxId: String get() = referenceId.ifBlank { "UPI/$settledAt" }
+    val effectiveStatus: String
+        get() = when {
+            status.equals("PENDING_VERIFICATION", ignoreCase = true) ||
+                referenceId.startsWith("PENDING:", ignoreCase = true) -> "PENDING_VERIFICATION"
+            status.equals("DISPUTED", ignoreCase = true) ||
+                referenceId.startsWith("DISPUTED:", ignoreCase = true) -> "DISPUTED"
+            else -> "VERIFIED"
+        }
+
+    val isVerifiedSettlement: Boolean
+        get() = effectiveStatus == "VERIFIED"
+
+    val isPendingVerification: Boolean
+        get() = effectiveStatus == "PENDING_VERIFICATION"
+
+    val isDisputed: Boolean
+        get() = effectiveStatus == "DISPUTED"
+
+    val cleanUtr: String
+        get() = referenceId
+            .removePrefix("PENDING:")
+            .removePrefix("VERIFIED:")
+            .removePrefix("DISPUTED:")
+            .removePrefix("UPI/")
+            .trim()
+
+    val upiTxId: String
+        get() {
+            val cleaned = referenceId
+                .removePrefix("PENDING:")
+                .removePrefix("VERIFIED:")
+                .removePrefix("DISPUTED:")
+                .trim()
+            return cleaned.ifBlank { "UPI/$settledAt" }
+        }
+
     val note: String get() = "Group settlement (${groupName})"
     val timestampLabel: String
         get() = SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.US).format(Date(settledAt))
 }
 
 typealias HisaabSettlement = SettlementRecord
+
+data class UserGroupBalanceBreakdown(
+    val milnaHaiTotal: Long = 0L, // Bills you paid that others still owe you
+    val denaHaiTotal: Long = 0L,  // Bills others paid that you still owe
+    val netBalance: Long = 0L
+)
+
+data class UnsettledExpenseItem(
+    val expense: ExpenseItem,
+    val debtorMember: GroupMember,
+    val creditorMember: GroupMember,
+    val unsettledAmount: Long,
+    val isCurrentUserCreditor: Boolean,
+    val isCurrentUserDebtor: Boolean
+)
 
 @Keep
 @IgnoreExtraProperties

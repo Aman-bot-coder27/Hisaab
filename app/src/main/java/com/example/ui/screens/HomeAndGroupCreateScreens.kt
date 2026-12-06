@@ -170,7 +170,7 @@ fun HomeGroupsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Join Group via 6-Digit Code",
+                                text = strings.joinGroupViaCodeCta,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.secondary,
                                 maxLines = 1,
@@ -224,7 +224,7 @@ fun HomeGroupsScreen(
                         val settledCount = groups.count { computeMyNetInGroup(it.id) == 0L }
                         val filters = listOf(
                             "All" to "${strings.filterAll} (${groups.size})",
-                            "Unsettled" to "Unsettled ($unsettledCount)",
+                            "Unsettled" to "${strings.filterUnsettled} ($unsettledCount)",
                             "Settled" to "${strings.filterSettled} ($settledCount)"
                         )
                         Row(
@@ -290,13 +290,21 @@ fun HomeGroupsScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Text(
-                                        text = "No matching groups found",
+                                        text = strings.tr(
+                                            en = "No matching groups found",
+                                            hinglish = "Koi matching group nahi mila",
+                                            hi = "कोई मिलता-जुलता ग्रुप नहीं मिला"
+                                        ),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "Try clearing your search or switching filter tab.",
+                                        text = strings.tr(
+                                            en = "Try clearing your search or switching filter tab.",
+                                            hinglish = "Search clear karein ya doosra filter tab chunein.",
+                                            hi = "खोज साफ़ करें या दूसरा फ़िल्टर टैब चुनें।"
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -323,13 +331,13 @@ fun HomeGroupsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = "New Group",
+                        contentDescription = strings.newGroupFabLabel,
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "New Group",
+                        text = strings.newGroupFabLabel,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onPrimary,
                         maxLines = 1,
@@ -356,6 +364,7 @@ private fun JoinGroupByCodeDialog(
     onDismiss: () -> Unit,
     onJoinCodeSubmitted: (String) -> Unit
 ) {
+    val strings = LocalHisaabStrings.current
     var codeInput by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -392,12 +401,16 @@ private fun JoinGroupByCodeDialog(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Join Group via Code",
+                            text = strings.joinGroupViaCodeCta,
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Enter 6-digit invite code or paste hisaab://join link",
+                            text = strings.tr(
+                                en = "Enter 6-digit invite code or paste hisaab://join link",
+                                hinglish = "6-digit invite code daalein ya hisaab://join link paste karein",
+                                hi = "6-अंकों का आमंत्रण कोड दर्ज करें या लिंक पेस्ट करें"
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -412,7 +425,15 @@ private fun JoinGroupByCodeDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("join_group_code_input"),
-                    label = { Text("6-Digit Invite Code") },
+                    label = {
+                        Text(
+                            strings.tr(
+                                en = "6-Digit Invite Code",
+                                hinglish = "6-Digit Invite Code",
+                                hi = "6-अंकों का आमंत्रण कोड"
+                            )
+                        )
+                    },
                     placeholder = { Text("e.g. KOT482") },
                     textStyle = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = FiraCodeFontFamily,
@@ -435,7 +456,7 @@ private fun JoinGroupByCodeDialog(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = strings.tr("Cancel", "Cancel", "रद्द करें"),
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = 1,
                             softWrap = false
@@ -452,7 +473,7 @@ private fun JoinGroupByCodeDialog(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "Join Group",
+                            text = strings.tr("Join Group", "Group Join Karein", "ग्रुप से जुड़ें"),
                             style = MaterialTheme.typography.titleSmall,
                             maxLines = 1,
                             softWrap = false
@@ -680,7 +701,10 @@ private fun GroupListItemCard(
     totalSpent: Long,
     onClick: () -> Unit
 ) {
+    val strings = LocalHisaabStrings.current
     val members = group.parsedMembers()
+    val membersLabel = strings.tr("members", "members", "सदस्य")
+    val totalLabel = strings.tr("Total", "Total", "कुल")
     HisaabCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -722,7 +746,7 @@ private fun GroupListItemCard(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "${group.type} • ${members.size} members • Total ${DebtSimplifier.formatRupees(totalSpent)}",
+                            text = "${group.type} • ${members.size} $membersLabel • $totalLabel ${DebtSimplifier.formatRupees(totalSpent)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -770,9 +794,9 @@ private fun GroupListItemCard(
 
                 Text(
                     text = when {
-                        myNet > 0L -> "Milna hai +${DebtSimplifier.formatRupees(myNet)}"
-                        myNet < 0L -> "Dena hai −${DebtSimplifier.formatRupees(kotlin.math.abs(myNet))}"
-                        else -> "Settled · ₹0"
+                        myNet > 0L -> "${strings.youAreOwedLabel} +${DebtSimplifier.formatRupees(myNet)}"
+                        myNet < 0L -> "${strings.youOweLabel} −${DebtSimplifier.formatRupees(kotlin.math.abs(myNet))}"
+                        else -> "${strings.settledLabel} · ₹0"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -883,7 +907,7 @@ private fun HomeEmptyStateContent(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Join Group via Code",
+                        text = strings.joinGroupViaCodeCta,
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1,
@@ -910,11 +934,11 @@ fun CreateGroupScreen(
     var selectedIcon by remember { mutableStateOf("flight_takeoff") }
 
     val icons = listOf(
-        "flight_takeoff" to "Trip",
-        "home" to "Flat",
-        "local_cafe" to "Chai",
-        "celebration" to "Party",
-        "directions_car" to "Drive"
+        "flight_takeoff" to strings.tr("Trip", "Trip", "यात्रा"),
+        "home" to strings.tr("Flat", "Flat", "घर"),
+        "local_cafe" to strings.tr("Chai", "Chai", "चाय"),
+        "celebration" to strings.tr("Party", "Party", "पार्टी"),
+        "directions_car" to strings.tr("Drive", "Drive", "सफ़र")
     )
     val types = listOf("Trip", "Flat", "Office", "Other")
 
@@ -927,7 +951,7 @@ fun CreateGroupScreen(
     ) {
         HisaabTopBar(
             title = strings.createGroupTitle,
-            subtitle = "Naya group banayein",
+            subtitle = strings.createGroupSubtitle,
             onBackClick = onBack
         )
 
@@ -1134,7 +1158,11 @@ fun CreateGroupScreen(
                 Icon(imageVector = Icons.Default.Check, contentDescription = "Create")
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Create group & add members",
+                    text = strings.tr(
+                        en = "Create group & add members",
+                        hinglish = "Group banayein & members jodein",
+                        hi = "ग्रुप बनाएं और सदस्य जोड़ें"
+                    ),
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     softWrap = false

@@ -98,7 +98,7 @@ fun RupeeText(
 }
 
 /**
- * Semantic balance pill badge ("Milna hai +₹1,850", "Dena hai −₹820", or "Settled ₹0").
+ * Semantic balance pill badge ("You are owed / Aapko Milna Hai / आपको मिलना है +₹1,850", etc.).
  */
 @Composable
 fun SemanticBalanceBadge(
@@ -106,21 +106,22 @@ fun SemanticBalanceBadge(
     modifier: Modifier = Modifier,
     showAmount: Boolean = true
 ) {
+    val strings = com.example.ui.theme.LocalHisaabStrings.current
     val (bgColor, textColor, label) = when {
         netAmount > 0L -> Triple(
             HisaabColors.successContainer,
             HisaabColors.success,
-            if (showAmount) "Milna hai · ${DebtSimplifier.formatSignedRupees(netAmount)}" else "Milna hai"
+            if (showAmount) "${strings.youAreOwedLabel} · ${DebtSimplifier.formatSignedRupees(netAmount)}" else strings.youAreOwedLabel
         )
         netAmount < 0L -> Triple(
             HisaabColors.errorContainer,
             HisaabColors.error,
-            if (showAmount) "Dena hai · ${DebtSimplifier.formatSignedRupees(netAmount)}" else "Dena hai"
+            if (showAmount) "${strings.youOweLabel} · ${DebtSimplifier.formatSignedRupees(netAmount)}" else strings.youOweLabel
         )
         else -> Triple(
             HisaabColors.surfaceContainerHigh,
             MaterialTheme.colorScheme.onSurfaceVariant,
-            if (showAmount) "Settled · ₹0" else "Settled"
+            if (showAmount) "${strings.settledLabel} · ₹0" else strings.settledLabel
         )
     }
 
