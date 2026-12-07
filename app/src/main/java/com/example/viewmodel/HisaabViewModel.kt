@@ -77,6 +77,17 @@ class HisaabViewModel(
     private val _pendingDeepLinkInviteCode = MutableStateFlow<String?>(null)
     val pendingDeepLinkInviteCode: StateFlow<String?> = _pendingDeepLinkInviteCode.asStateFlow()
 
+    // Emits newly arrived unread notifications so MainActivity can fire a real Android system notification
+    private val _latestIncomingNotification = MutableStateFlow<HisaabNotification?>(null)
+    val latestIncomingNotification: StateFlow<HisaabNotification?> = _latestIncomingNotification.asStateFlow()
+
+    private val seenNotificationIds = mutableSetOf<String>()
+    private var initialNotificationsLoaded = false
+
+    fun clearLatestIncomingNotification() {
+        _latestIncomingNotification.value = null
+    }
+
     fun setPendingDeepLinkInviteCode(rawCode: String?) {
         val cleaned = rawCode?.let { normalizeInviteCode(it) }?.takeIf { it.isNotBlank() }
         _pendingDeepLinkInviteCode.value = cleaned
@@ -107,6 +118,8 @@ class HisaabViewModel(
             _activities.value = emptyList()
             _notifications.value = emptyList()
             _lastSettlementReceipt.value = null
+            seenNotificationIds.clear()
+            initialNotificationsLoaded = false
         }
     }
 
@@ -122,6 +135,8 @@ class HisaabViewModel(
 
     private fun startFirestoreSync(uid: String, authDisplayName: String?, authPhone: String?) {
         firestoreListenersJob?.cancel()
+        initialNotificationsLoaded = false
+        seenNotificationIds.clear()
         firestoreListenersJob = viewModelScope.launch {
             val existingProfile = repository.getProfileOnce(uid)
             val normalizedAuthPhone = authPhone?.let { normalizeIndianPhone(it) }
@@ -189,6 +204,16 @@ class HisaabViewModel(
             launch {
                 repository.observeNotifications(uid).collect { list ->
                     _notifications.value = list
+                    if (!initialNotificationsLoaded) {
+                        seenNotificationIds.addAll(list.map { it.id })
+                        initialNotificationsLoaded = true
+                    } else {
+                        val newlyArrived = list.firstOrNull { !it.isRead && it.id !in seenNotificationIds }
+                        list.forEach { seenNotificationIds.add(it.id) }
+                        if (newlyArrived != null && _profile.value.pushNotifications) {
+                            _latestIncomingNotification.value = newlyArrived
+                        }
+                    }
                 }
             }
         }
@@ -535,6 +560,8 @@ class HisaabViewModel(
 
     fun updateGroupDetails(groupId: String, newName: String, newIcon: String, simplifyDebts: Boolean) {
         val group = _groups.value.find { it.id == groupId } ?: return
+        val uid = _currentUserId.value
+        val actorName = _profile.value.name.ifBlank { "Member" }.substringBefore(" ")
         val updated = group.copy(
             name = newName.trim().ifBlank { group.name },
             emoji = newIcon,
@@ -544,6 +571,13 @@ class HisaabViewModel(
         _groups.value = _groups.value.map { if (it.id == groupId) updated else it }
         viewModelScope.launch {
             repository.createOrUpdateGroup(updated)
+            repository.broadcastGroupNotification(
+                memberIds = updated.memberIds.ifEmpty { listOf(uid) },
+                type = "GROUP",
+                title = "Group Updated: ${updated.name}",
+                body = "$actorName updated settings in ${updated.name} (Simplify Debts: ${if (simplifyDebts) "ON" else "OFF"}).",
+                groupId = groupId
+            )
         }
         showToast("Group settings saved")
     }
@@ -558,6 +592,63 @@ class HisaabViewModel(
         viewModelScope.launch {
             repository.createOrUpdateGroup(updated)
         }
+    }
+
+    /**
+     * Admin-only clear group history: only the Group Admin (`group.ownerId == currentUserId`)
+     * can clear/delete group expenses and settlement history.
+     */
+    fun clearGroupHistoryAsAdmin(groupId: String) {
+        val uid = _currentUserId.value
+        val group = _groups.value.find { it.id == groupId } ?: return
+        if (group.ownerId.isNotBlank() && group.ownerId != uid) {
+            showToast("Only the Group Admin can clear group history")
+            return
+        }
+        val actorName = _profile.value.name.ifBlank { "Admin" }.substringBefore(" ")
+        _expenses.value = _expenses.value.filterNot { it.groupId == groupId }
+        _settlements.value = _settlements.value.filterNot { it.groupId == groupId }
+        viewModelScope.launch {
+            repository.clearGroupHistoryAdminOnly(groupId)
+            repository.broadcastGroupNotification(
+                memberIds = group.memberIds.ifEmpty { listOf(uid) },
+                type = "GROUP",
+                title = "History Cleared in ${group.name}",
+                body = "Group Admin $actorName cleared the expense & settlement history in ${group.name}.",
+                groupId = groupId
+            )
+        }
+        showToast("Group history cleared by Admin")
+    }
+
+    /**
+     * Admin-only group deletion: only the Group Admin (`group.ownerId == currentUserId`)
+     * can permanently delete the group.
+     */
+    fun deleteGroupAsAdmin(groupId: String, onDeleted: () -> Unit = {}) {
+        val uid = _currentUserId.value
+        val group = _groups.value.find { it.id == groupId } ?: return
+        if (group.ownerId.isNotBlank() && group.ownerId != uid) {
+            showToast("Only the Group Admin can delete the group")
+            return
+        }
+        val actorName = _profile.value.name.ifBlank { "Admin" }.substringBefore(" ")
+        val memberIds = group.memberIds.ifEmpty { listOf(uid) }
+        _groups.value = _groups.value.filterNot { it.id == groupId }
+        _expenses.value = _expenses.value.filterNot { it.groupId == groupId }
+        _settlements.value = _settlements.value.filterNot { it.groupId == groupId }
+        viewModelScope.launch {
+            repository.broadcastGroupNotification(
+                memberIds = memberIds,
+                type = "GROUP",
+                title = "Group Deleted: ${group.name}",
+                body = "Group Admin $actorName deleted the group '${group.name}'.",
+                groupId = groupId
+            )
+            repository.deleteGroup(groupId)
+        }
+        showToast("Group '${group.name}' deleted")
+        onDeleted()
     }
 
     /**
@@ -638,16 +729,18 @@ class HisaabViewModel(
         val group = _groups.value.find { it.id == groupId } ?: return
         val suggestions = computeSuggestedSettlements(groupId)
         suggestions.forEach { s ->
+            val isRecipientPlaceholder = s.toMember.isPlaceholder || s.toMember.id.startsWith("placeholder_")
             recordSettlement(
                 groupId = groupId,
                 fromMemberId = s.fromMember.id,
                 toMemberId = s.toMember.id,
                 amount = s.amount,
                 method = "CASH",
-                note = "Settled on group archive"
+                note = "Settled on group archive",
+                status = if (isRecipientPlaceholder) "VERIFIED" else "PENDING_VERIFICATION"
             )
         }
-        showToast("${group.name} settled!")
+        showToast("${group.name} settlement recorded!")
     }
 
     fun leaveGroup(groupId: String): Boolean {
@@ -662,9 +755,9 @@ class HisaabViewModel(
         _groups.value = _groups.value.filterNot { it.id == groupId }
 
         viewModelScope.launch {
-            if (remainingMembers.isEmpty()) {
+            if (remainingMembers.isEmpty() && group.ownerId == myUid) {
                 repository.deleteGroup(groupId)
-            } else {
+            } else if (remainingMembers.isNotEmpty()) {
                 val updated = group.copy(
                     memberIds = remainingMembers.map { it.id }.distinct(),
                     membersJson = encodeMembersJson(remainingMembers),
@@ -678,8 +771,36 @@ class HisaabViewModel(
     }
 
     // ------------------------------------------------------------------------
-    // Expense Operations
+    // Expense Operations & Audit History
     // ------------------------------------------------------------------------
+
+    /**
+     * Checks if an expense is settled:
+     * - Returns false for solo personal expenses (which show "Personal Expense · No Split").
+     * - Returns true if a verified SettlementRecord in the group explicitly matches `expenseId == expense.id`.
+     * - Returns true if the group's net unsettled balance is ₹0 across all members.
+     * - Returns true if chronological FIFO settlement matching shows zero remaining unsettled amount for this expense.
+     */
+    fun isExpenseSettled(expense: HisaabExpense): Boolean {
+        if (expense.isSoloPersonalExpense) return false
+        val group = _groups.value.find { it.id == expense.groupId } ?: return false
+        val groupSettlements = _settlements.value.filter { it.groupId == expense.groupId }
+        if (groupSettlements.any { it.isVerifiedSettlement && it.expenseId == expense.id }) {
+            return true
+        }
+        val memberBalances = computeGroupMemberBalances(expense.groupId)
+        if (memberBalances.isNotEmpty() && memberBalances.all { it.netAmount == 0L } && groupSettlements.any { it.isVerifiedSettlement }) {
+            return true
+        }
+        val groupExpenses = _expenses.value.filter { it.groupId == expense.groupId }
+        val (_, payerUnsettledList) = DebtSimplifier.computeUserBalanceAndUnsettledExpenses(
+            group = group,
+            expenses = groupExpenses,
+            settlements = groupSettlements,
+            currentUserId = expense.paidByMemberId
+        )
+        return payerUnsettledList.none { it.expense.id == expense.id }
+    }
 
     fun saveExpense(
         existingExpenseId: String?,
@@ -699,17 +820,39 @@ class HisaabViewModel(
         val effectivePaidById = paidById.ifBlank { uid }
         val payer = groupMembers.find { it.id == effectivePaidById }
         val payerName = payer?.name ?: _profile.value.name.ifBlank { "You" }
+        val actorName = _profile.value.name.ifBlank { payerName }.substringBefore(" ")
         val existing = existingExpenseId?.let { id -> _expenses.value.find { it.id == id } }
 
         val expenseId = existing?.id ?: "exp_${UUID.randomUUID().toString().take(8)}"
         val splitsMap = splits.associate { it.memberId to it.amount.toInt() }
         val now = System.currentTimeMillis()
+        val auditDate = SimpleDateFormat("dd MMM yyyy", Locale.US).format(Date(now))
+        val cleanTitle = title.trim().ifBlank { "Group Expense" }
+
+        val updatedEditHistory = if (existing == null) {
+            listOf("$auditDate • Created by $actorName (${DebtSimplifier.formatRupees(amount)})")
+        } else {
+            val baseHistory = existing.editHistory.ifEmpty {
+                val origDate = SimpleDateFormat("dd MMM yyyy", Locale.US).format(Date(existing.createdAt))
+                val origCreator = existing.paidByName.substringBefore(" ").ifBlank { "Member" }
+                listOf("$origDate • Created by $origCreator (${DebtSimplifier.formatRupees(existing.amount)})")
+            }
+            val editEntry = buildString {
+                append("$auditDate • Edited by $actorName: ")
+                if (existing.title != cleanTitle) {
+                    append("'${existing.title}' → '$cleanTitle', ")
+                }
+                append("${DebtSimplifier.formatRupees(existing.amount)} → ${DebtSimplifier.formatRupees(amount)}")
+            }
+            (baseHistory + editEntry).takeLast(100)
+        }
+
         val expense = HisaabExpense(
             id = expenseId,
             ownerId = existing?.ownerId?.ifBlank { uid } ?: uid,
             groupId = groupId,
             groupName = group?.name ?: "Group",
-            title = title.trim().ifBlank { "Group Expense" },
+            title = cleanTitle,
             amount = amount,
             category = category,
             paidByMemberId = effectivePaidById,
@@ -719,7 +862,8 @@ class HisaabViewModel(
             splitsJson = encodeIntMapJson(splitsMap),
             commentsJson = encodeCommentsJson(existing?.parsedComments() ?: emptyList()),
             notes = dateLabel,
-            createdAt = existing?.createdAt ?: now
+            createdAt = existing?.createdAt ?: now,
+            editHistory = updatedEditHistory
         )
 
         if (existing != null) {
@@ -732,11 +876,16 @@ class HisaabViewModel(
 
         val myShare = splits.find { it.memberId == uid }?.amount ?: 0L
         val myDelta = if (effectivePaidById == uid) (amount - myShare) else -myShare
+        val actTitle = if (existing != null) {
+            "$actorName edited \"${expense.title}\" (${DebtSimplifier.formatRupees(existing.amount)} → ${DebtSimplifier.formatRupees(amount)})"
+        } else {
+            "${if (effectivePaidById == uid) "You" else payerName} added \"${expense.title}\""
+        }
         val act = HisaabActivity(
             id = "act_${UUID.randomUUID().toString().take(8)}",
             ownerId = uid,
             type = "EXPENSE",
-            title = "${if (effectivePaidById == uid) "You" else payerName} ${if (existing != null) "updated" else "added"} \"${expense.title}\"",
+            title = actTitle,
             subtitle = "${group?.name ?: ""} • Paid ${DebtSimplifier.formatRupees(amount)} (${splitType} split)",
             amount = kotlin.math.abs(myDelta),
             isPositive = myDelta >= 0L,
@@ -747,15 +896,42 @@ class HisaabViewModel(
         )
         _activities.value = listOf(act) + _activities.value
 
+        val notifTitle = if (existing != null) {
+            "Expense Edited in ${group?.name ?: "Group"}"
+        } else {
+            "New Expense in ${group?.name ?: "Group"}"
+        }
+        val notifBody = if (existing != null) {
+            "$actorName edited '${expense.title}' (${DebtSimplifier.formatRupees(existing.amount)} → ${DebtSimplifier.formatRupees(amount)}) in ${group?.name ?: "Group"}"
+        } else {
+            "$actorName added '${expense.title}' (${DebtSimplifier.formatRupees(amount)}) in ${group?.name ?: "Group"}"
+        }
+
         viewModelScope.launch {
             repository.saveExpense(expense, memberIds)
             repository.logActivity(act, memberIds)
+            repository.broadcastGroupNotification(
+                memberIds = memberIds,
+                type = "EXPENSE",
+                title = notifTitle,
+                body = notifBody,
+                groupId = groupId,
+                amount = amount
+            )
         }
         return expenseId
     }
 
     fun deleteExpenseWithUndo(expenseId: String) {
         val target = _expenses.value.find { it.id == expenseId } ?: return
+        val uid = _currentUserId.value
+        val group = _groups.value.find { it.id == target.groupId }
+        val canDelete = target.ownerId == uid || target.paidById == uid || group?.ownerId == uid
+        if (!canDelete) {
+            showToast("Only the expense creator/payer or Group Admin can delete this expense")
+            return
+        }
+        val actorName = _profile.value.name.ifBlank { "Member" }.substringBefore(" ")
         _expenses.value = _expenses.value.filterNot { it.id == expenseId }
         _pendingUndoExpense.value = target
         _undoSecondsRemaining.value = 5
@@ -770,6 +946,14 @@ class HisaabViewModel(
             _pendingUndoExpense.value = null
             if (finalToDelete != null) {
                 repository.deleteExpense(finalToDelete.id)
+                repository.broadcastGroupNotification(
+                    memberIds = finalToDelete.memberIds.ifEmpty { listOf(uid) },
+                    type = "EXPENSE",
+                    title = "Expense Deleted in ${finalToDelete.groupName}",
+                    body = "$actorName deleted '${finalToDelete.title}' (${DebtSimplifier.formatRupees(finalToDelete.amount)}) in ${finalToDelete.groupName}",
+                    groupId = finalToDelete.groupId,
+                    amount = finalToDelete.amount
+                )
             }
         }
     }
@@ -809,7 +993,7 @@ class HisaabViewModel(
     }
 
     // ------------------------------------------------------------------------
-    // Settlement & UPI Operations
+    // Settlement, 2-Step UPI & 2-Step Cash Verification Operations
     // ------------------------------------------------------------------------
 
     fun recordSettlement(
@@ -820,7 +1004,8 @@ class HisaabViewModel(
         method: String,
         note: String,
         upiTransactionRef: String? = null,
-        status: String = if (method.equals("UPI", ignoreCase = true)) "PENDING_VERIFICATION" else "VERIFIED"
+        status: String = "AUTO",
+        expenseId: String = ""
     ): HisaabSettlement {
         val uid = _currentUserId.value
         val group = _groups.value.find { it.id == groupId }
@@ -828,16 +1013,22 @@ class HisaabViewModel(
         val memberIds = groupMembers.map { it.id }.ifEmpty { listOf(uid) }.distinct()
         val fromMember = groupMembers.find { it.id == fromMemberId }
         val toMember = groupMembers.find { it.id == toMemberId }
+        val isRecipientPlaceholder = toMember?.isPlaceholder == true || toMemberId.startsWith("placeholder_")
 
         val safeMethod = if (method.equals("UPI", ignoreCase = true)) "UPI" else "CASH"
         val safeStatus = when {
-            status.equals("PENDING_VERIFICATION", ignoreCase = true) -> "PENDING_VERIFICATION"
             status.equals("DISPUTED", ignoreCase = true) -> "DISPUTED"
+            safeMethod == "UPI" -> "PENDING_VERIFICATION"
+            safeMethod == "CASH" && !isRecipientPlaceholder -> "PENDING_VERIFICATION"
+            status.equals("PENDING_VERIFICATION", ignoreCase = true) -> "PENDING_VERIFICATION"
             else -> "VERIFIED"
         }
         val cleanRef = upiTransactionRef?.takeIf { it.isNotBlank() }
-            ?: if (safeMethod == "UPI") "${(400000000000L..499999999999L).random()}"
-            else "CASH/${(100000..999999).random()}"
+            ?: when {
+                safeMethod == "UPI" -> "${(400000000000L..499999999999L).random()}"
+                isRecipientPlaceholder -> "PLACEHOLDER_CASH/${(100000..999999).random()}"
+                else -> "CASH/${(100000..999999).random()}"
+            }
         val encodedRef = when (safeStatus) {
             "PENDING_VERIFICATION" -> "PENDING:$cleanRef"
             "DISPUTED" -> "DISPUTED:$cleanRef"
@@ -858,6 +1049,7 @@ class HisaabViewModel(
             method = safeMethod,
             referenceId = encodedRef,
             status = safeStatus,
+            expenseId = expenseId,
             memberIds = memberIds,
             settledAt = now
         )
@@ -866,14 +1058,18 @@ class HisaabViewModel(
         _lastSettlementReceipt.value = settlement
 
         val actTitle = if (safeStatus == "PENDING_VERIFICATION") {
-            "${if (fromMemberId == uid) "You" else settlement.fromMemberName} submitted UPI payment to ${if (toMemberId == uid) "You" else settlement.toMemberName} (Pending Verification)"
+            "${if (fromMemberId == uid) "You" else settlement.fromMemberName} recorded $safeMethod payment to ${if (toMemberId == uid) "You" else settlement.toMemberName} (Pending Verification)"
         } else {
-            "${if (fromMemberId == uid) "You" else settlement.fromMemberName} settled up with ${if (toMemberId == uid) "You" else settlement.toMemberName}"
+            "${if (fromMemberId == uid) "You" else settlement.fromMemberName} settled up with ${if (toMemberId == uid) "You" else settlement.toMemberName} (Recorded Placeholder)"
         }
         val actSubtitle = if (safeStatus == "PENDING_VERIFICATION") {
-            "${group?.name ?: ""} • $safeMethod UTR: $cleanRef • Waiting for ${settlement.toMemberName} to verify"
+            if (safeMethod == "UPI") {
+                "${group?.name ?: ""} • UPI UTR: $cleanRef • Waiting for ${settlement.toMemberName} to verify"
+            } else {
+                "${group?.name ?: ""} • Cash payment • Waiting for ${settlement.toMemberName} to tap Confirm Cash Received"
+            }
         } else {
-            "${group?.name ?: ""} • Paid via $safeMethod (Ref: $cleanRef)"
+            "${group?.name ?: ""} • Paid via $safeMethod (Recorded Placeholder)"
         }
 
         val act = HisaabActivity(
@@ -891,27 +1087,43 @@ class HisaabViewModel(
         )
         _activities.value = listOf(act) + _activities.value
 
+        val broadcastTitle = when {
+            safeStatus == "PENDING_VERIFICATION" && safeMethod == "CASH" ->
+                "Confirm Cash Received (${DebtSimplifier.formatRupees(amount)})"
+            safeStatus == "PENDING_VERIFICATION" ->
+                "Verify UPI Payment (${DebtSimplifier.formatRupees(amount)})"
+            else ->
+                "Settlement Recorded in ${group?.name ?: "Group"}"
+        }
+        val broadcastBody = when {
+            safeStatus == "PENDING_VERIFICATION" && safeMethod == "CASH" ->
+                "${settlement.fromMemberName} recorded a ${DebtSimplifier.formatRupees(amount)} Cash payment to ${settlement.toMemberName} in ${group?.name ?: "group"}. Waiting for ${settlement.toMemberName} to confirm."
+            safeStatus == "PENDING_VERIFICATION" ->
+                "${settlement.fromMemberName} submitted ${DebtSimplifier.formatRupees(amount)} UPI (UTR: $cleanRef) to ${settlement.toMemberName} in ${group?.name ?: "group"}. Waiting for verification."
+            else ->
+                "${settlement.fromMemberName} recorded ${DebtSimplifier.formatRupees(amount)} ($safeMethod) for ${settlement.toMemberName} in ${group?.name ?: "group"}."
+        }
+
         viewModelScope.launch {
             repository.recordSettlement(settlement, memberIds)
             repository.logActivity(act, memberIds)
-            if (safeStatus == "PENDING_VERIFICATION" && !toMemberId.startsWith("placeholder_") && toMemberId.isNotBlank() && toMemberId != uid) {
-                val notif = HisaabNotification(
-                    id = "not_${UUID.randomUUID().toString().take(8)}",
-                    ownerId = toMemberId,
-                    senderId = uid,
-                    type = "SETTLEMENT",
-                    title = "Verify UPI Payment (${DebtSimplifier.formatRupees(amount)})",
-                    body = "${settlement.fromMemberName} submitted UTR $cleanRef in ${group?.name ?: "group"}. Tap Verify & Approve once received in your bank.",
-                    groupId = groupId,
-                    amount = amount,
-                    isRead = false,
-                    createdAt = now
-                )
-                repository.addNotification(notif)
-            }
+            repository.broadcastGroupNotification(
+                memberIds = memberIds,
+                type = "SETTLEMENT",
+                title = broadcastTitle,
+                body = broadcastBody,
+                groupId = groupId,
+                amount = amount
+            )
         }
         if (safeStatus == "PENDING_VERIFICATION") {
-            showToast("UPI payment submitted (UTR: $cleanRef) — pending ${settlement.toMemberName}'s verification")
+            if (safeMethod == "CASH") {
+                showToast("Cash payment recorded — pending ${settlement.toMemberName} tapping 'Confirm Cash Received'")
+            } else {
+                showToast("UPI payment submitted (UTR: $cleanRef) — pending ${settlement.toMemberName}'s verification")
+            }
+        } else {
+            showToast("Recorded ${DebtSimplifier.formatRupees(amount)} for placeholder member ${settlement.toMemberName}")
         }
         return settlement
     }
@@ -930,12 +1142,13 @@ class HisaabViewModel(
         }
 
         val now = System.currentTimeMillis()
+        val methodLabel = if (target.method.equals("CASH", ignoreCase = true)) "Cash" else "UPI"
         val act = HisaabActivity(
             id = "act_${UUID.randomUUID().toString().take(8)}",
             ownerId = uid,
             type = "SETTLEMENT",
-            title = "${if (target.toMemberId == uid) "You" else target.toMemberName} verified & approved ${target.fromMemberName}'s payment",
-            subtitle = "${target.groupName} • ${DebtSimplifier.formatRupees(target.amount)} verified (UTR: $cleanUtr)",
+            title = "${if (target.toMemberId == uid) "You" else target.toMemberName} confirmed $methodLabel payment from ${target.fromMemberName}",
+            subtitle = "${target.groupName} • ${DebtSimplifier.formatRupees(target.amount)} verified ($methodLabel)",
             amount = target.amount,
             isPositive = true,
             groupId = target.groupId,
@@ -947,9 +1160,18 @@ class HisaabViewModel(
 
         viewModelScope.launch {
             repository.updateSettlementStatus(target, "VERIFIED")
-            repository.logActivity(act, target.memberIds.ifEmpty { listOf(uid) })
+            val mIds = target.memberIds.ifEmpty { listOf(uid) }
+            repository.logActivity(act, mIds)
+            repository.broadcastGroupNotification(
+                memberIds = mIds,
+                type = "SETTLEMENT",
+                title = "$methodLabel Payment Confirmed (${DebtSimplifier.formatRupees(target.amount)})",
+                body = "${target.toMemberName} confirmed receiving ${DebtSimplifier.formatRupees(target.amount)} ($methodLabel) from ${target.fromMemberName} in ${target.groupName}.",
+                groupId = target.groupId,
+                amount = target.amount
+            )
         }
-        showToast("Verified ${DebtSimplifier.formatRupees(target.amount)} (UTR: $cleanUtr) — group balance updated!")
+        showToast("Confirmed ${DebtSimplifier.formatRupees(target.amount)} ($methodLabel) — group balance updated!")
     }
 
     fun disputeSettlement(settlementId: String) {
@@ -971,7 +1193,7 @@ class HisaabViewModel(
             ownerId = uid,
             type = "SETTLEMENT",
             title = "${if (target.toMemberId == uid) "You" else target.toMemberName} disputed payment from ${target.fromMemberName} (Not Received)",
-            subtitle = "${target.groupName} • ${DebtSimplifier.formatRupees(target.amount)} (UTR: $cleanUtr) marked as disputed",
+            subtitle = "${target.groupName} • ${DebtSimplifier.formatRupees(target.amount)} marked as disputed",
             amount = target.amount,
             isPositive = false,
             groupId = target.groupId,
@@ -983,7 +1205,16 @@ class HisaabViewModel(
 
         viewModelScope.launch {
             repository.updateSettlementStatus(target, "DISPUTED")
-            repository.logActivity(act, target.memberIds.ifEmpty { listOf(uid) })
+            val mIds = target.memberIds.ifEmpty { listOf(uid) }
+            repository.logActivity(act, mIds)
+            repository.broadcastGroupNotification(
+                memberIds = mIds,
+                type = "SETTLEMENT",
+                title = "Payment Disputed in ${target.groupName}",
+                body = "${target.toMemberName} marked ${target.fromMemberName}'s ${DebtSimplifier.formatRupees(target.amount)} payment as Not Received in ${target.groupName}.",
+                groupId = target.groupId,
+                amount = target.amount
+            )
         }
         showToast("Disputed payment of ${DebtSimplifier.formatRupees(target.amount)} — balance remains unsettled.")
     }
@@ -995,7 +1226,7 @@ class HisaabViewModel(
     }
 
     // ------------------------------------------------------------------------
-    // Notifications & Reminders
+    // Notifications, Per-User Delete & System Test Notification
     // ------------------------------------------------------------------------
 
     fun sendPaymentReminder(groupId: String, targetMemberId: String, memberName: String, amount: Long) {
@@ -1011,6 +1242,7 @@ class HisaabViewModel(
         val notif = HisaabNotification(
             id = "not_${UUID.randomUUID().toString().take(8)}",
             ownerId = recipientId,
+            targetUserId = recipientId,
             senderId = uid,
             type = "REMINDER",
             title = "Reminder for $memberName (${group?.name ?: "Hisaab"})",
@@ -1029,6 +1261,52 @@ class HisaabViewModel(
         showToast("Reminder sent to $memberName for ${DebtSimplifier.formatRupees(amount)}")
     }
 
+    /**
+     * Deletes/dismisses a notification ONLY for the current user (`ownerId == currentUserId`).
+     * Does not affect other group members' notifications or the group ledger history.
+     */
+    fun deleteNotificationForCurrentUser(notificationId: String) {
+        val uid = _currentUserId.value
+        val target = _notifications.value.find { it.id == notificationId } ?: return
+        if (target.ownerId != uid && target.targetUserId != uid) {
+            showToast("You can only delete your own notifications")
+            return
+        }
+        _notifications.value = _notifications.value.filterNot { it.id == notificationId }
+        viewModelScope.launch {
+            repository.deleteNotification(notificationId)
+        }
+        showToast("Notification dismissed")
+    }
+
+    fun triggerTestNotification() {
+        val uid = _currentUserId.value.ifBlank { "local_user" }
+        val myName = _profile.value.name.ifBlank { "Hisaab User" }
+        val now = System.currentTimeMillis()
+        val testNotif = HisaabNotification(
+            id = "not_test_${now}",
+            ownerId = uid,
+            targetUserId = uid,
+            senderId = uid,
+            type = "EXPENSE",
+            title = "Hisaab Live Update",
+            body = "Hi $myName! Real-time expense, edit & settlement notifications are active on your device.",
+            groupId = _groups.value.firstOrNull()?.id ?: "",
+            amount = 0L,
+            isRead = false,
+            createdAt = now
+        )
+        seenNotificationIds.add(testNotif.id)
+        _notifications.value = listOf(testNotif) + _notifications.value
+        _latestIncomingNotification.value = testNotif
+        if (auth.currentUser != null) {
+            viewModelScope.launch {
+                repository.addNotification(testNotif)
+            }
+        }
+        showToast("Test notification sent!")
+    }
+
     fun markAllNotificationsRead() {
         val updated = _notifications.value.map { it.copy(isRead = true) }
         _notifications.value = updated
@@ -1039,7 +1317,7 @@ class HisaabViewModel(
     }
 
     // ------------------------------------------------------------------------
-    // Account Deletion, Sign-Out & Export
+    // Account Deletion, Sign-Out & Clean Summary / PDF Export
     // ------------------------------------------------------------------------
 
     fun deleteAccountAndWipeData(onComplete: () -> Unit) {
@@ -1067,28 +1345,17 @@ class HisaabViewModel(
         _needsProfileCompletion.value = false
     }
 
-    fun buildExportCsvText(groupId: String? = null): String {
-        val targetGroups = if (groupId != null) {
-            _groups.value.filter { it.id == groupId }
-        } else {
-            _groups.value
-        }
-        val sb = StringBuilder()
-        sb.appendLine("HISAAB LEDGER EXPORT - Bina Jhagde Ke")
-        sb.appendLine("User,${_profile.value.name} (${_profile.value.phone}),UPI: ${_profile.value.upiId}")
-        sb.appendLine()
-        targetGroups.forEach { grp ->
-            val myNet = computeMyNetInGroup(grp.id)
-            val totalSpent = computeGroupTotalSpent(grp.id)
-            sb.appendLine("Group: ${grp.name} (${grp.type}) | Total Spent: ${DebtSimplifier.formatRupees(totalSpent)} | Your Net: ${DebtSimplifier.formatSignedRupees(myNet)}")
-            sb.appendLine("Date,Expense Title,Category,Amount (INR),Paid By,Split Mode")
-            _expenses.value.filter { it.groupId == grp.id }.forEach { exp ->
-                sb.appendLine("${exp.dateLabel},\"${exp.title}\",${exp.category},${exp.amount},${exp.paidByName},${exp.splitType}")
-            }
-            sb.appendLine()
-        }
-        return sb.toString()
+    fun buildCleanSummaryText(groupId: String? = null): String {
+        return HisaabPdfAndNotificationHelper.buildCleanWhatsAppSummary(
+            profile = _profile.value,
+            groups = _groups.value,
+            expenses = _expenses.value,
+            settlements = _settlements.value,
+            targetGroupId = groupId
+        )
     }
+
+    fun buildExportCsvText(groupId: String? = null): String = buildCleanSummaryText(groupId)
 
     fun buildLiveContextForBuddy(): String {
         val uid = _currentUserId.value

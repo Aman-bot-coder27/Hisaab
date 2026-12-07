@@ -74,7 +74,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'ownerId', 'groupId', 'groupName', 'title', 'amount', 'category',
-          'paidByMemberId', 'paidByName', 'splitType', 'memberIds', 'splitsJson', 'commentsJson', 'notes', 'createdAt'
+          'paidByMemberId', 'paidByName', 'splitType', 'memberIds', 'splitsJson', 'commentsJson', 'notes', 'createdAt',
+          'editHistory'
         ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
         data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 &&
@@ -90,7 +91,8 @@ service cloud.firestore {
         data.splitsJson is string && data.splitsJson.size() >= 2 && data.splitsJson.size() <= 60000 &&
         data.commentsJson is string && data.commentsJson.size() >= 2 && data.commentsJson.size() <= 60000 &&
         data.notes is string && data.notes.size() <= 1000 &&
-        data.createdAt is int && data.createdAt >= 0;
+        data.createdAt is int && data.createdAt >= 0 &&
+        (!('editHistory' in data) || (data.editHistory is list && data.editHistory.size() <= 100));
     }
 
     function isValidSettlement(data) {
@@ -148,18 +150,20 @@ service cloud.firestore {
           'id', 'ownerId', 'senderId', 'type', 'title', 'body', 'groupId', 'amount', 'isRead', 'createdAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'ownerId', 'senderId', 'type', 'title', 'body', 'groupId', 'amount', 'isRead', 'createdAt'
+          'id', 'ownerId', 'senderId', 'type', 'title', 'body', 'groupId', 'amount', 'isRead', 'createdAt',
+          'targetUserId'
         ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
         data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 &&
         data.senderId is string && data.senderId.size() > 0 && data.senderId.size() <= 128 &&
-        data.type is string && data.type in ['REMINDER', 'EXPENSE', 'SETTLEMENT', 'INVITE'] &&
+        data.type is string && data.type in ['REMINDER', 'EXPENSE', 'SETTLEMENT', 'INVITE', 'GROUP'] &&
         data.title is string && data.title.size() > 0 && data.title.size() <= 140 &&
         data.body is string && data.body.size() > 0 && data.body.size() <= 300 &&
         data.groupId is string && data.groupId.size() <= 128 &&
         data.amount is int && data.amount >= 0 && data.amount <= 100000000 &&
         data.isRead is bool &&
-        data.createdAt is int && data.createdAt >= 0;
+        data.createdAt is int && data.createdAt >= 0 &&
+        (!('targetUserId' in data) || (data.targetUserId is string && data.targetUserId.size() <= 128));
     }
 
     match /users/{userId} {
@@ -182,7 +186,7 @@ service cloud.firestore {
         request.resource.data.id == groupId &&
         request.resource.data.ownerId == resource.data.ownerId &&
         (isMemberOrPlaceholder(resource.data.memberIds) || isJoiningGroup());
-      allow delete: if isSignedIn() && isMemberOrPlaceholder(resource.data.memberIds);
+      allow delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
     }
 
     match /expenses/{expenseId} {
@@ -229,15 +233,18 @@ service cloud.firestore {
 
     match /notifications/{notificationId} {
       allow read: if isSignedIn() &&
-        (resource.data.ownerId == request.auth.uid || resource.data.senderId == request.auth.uid);
+        (resource.data.ownerId == request.auth.uid || resource.data.senderId == request.auth.uid ||
+         ('targetUserId' in resource.data && resource.data.targetUserId == request.auth.uid));
       allow create: if isSignedIn() &&
         isValidNotification(request.resource.data) &&
         request.resource.data.id == notificationId &&
         request.resource.data.senderId == request.auth.uid;
       allow delete: if isSignedIn() &&
-        (resource.data.ownerId == request.auth.uid || resource.data.senderId == request.auth.uid);
+        (resource.data.ownerId == request.auth.uid ||
+         ('targetUserId' in resource.data && resource.data.targetUserId == request.auth.uid));
       allow update: if isSignedIn() &&
-        resource.data.ownerId == request.auth.uid &&
+        (resource.data.ownerId == request.auth.uid ||
+         ('targetUserId' in resource.data && resource.data.targetUserId == request.auth.uid)) &&
         isValidNotification(request.resource.data) &&
         request.resource.data.id == notificationId;
     }

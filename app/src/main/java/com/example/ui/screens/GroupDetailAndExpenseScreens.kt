@@ -65,10 +65,14 @@ fun GroupDetailScreen(
     onSendReminder: (targetMemberId: String, memberName: String, amount: Long) -> Unit,
     onApproveSettlement: (String) -> Unit = {},
     onDisputeSettlement: (String) -> Unit = {},
+    isExpenseSettled: (HisaabExpense) -> Boolean = { false },
     onUndoDelete: () -> Unit
 ) {
     val strings = LocalHisaabStrings.current
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
+    val pendingVerifications = remember(groupSettlements) {
+        groupSettlements.filter { it.isPendingVerification || it.isDisputed }
+    }
 
     Column(
         modifier = Modifier
@@ -80,7 +84,12 @@ fun GroupDetailScreen(
         // Top Header with Buddy & Group Settings icons
         HisaabTopBar(
             title = group.name,
-            subtitle = "${group.type} • ${group.members.size} ${strings.tr("members", "members", "सदस्य")}",
+            subtitle = buildString {
+                append("${group.type} • ${group.members.size} ${strings.tr("members", "members", "सदस्य")}")
+                if (pendingVerifications.isNotEmpty()) {
+                    append(" · ${pendingVerifications.size} ${strings.tr("pending check", "pending check", "लंबित जांच")}")
+                }
+            },
             onBackClick = onBack,
             trailingContent = {
                 IconButton(
@@ -152,42 +161,58 @@ fun GroupDetailScreen(
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = strings.youAreOwedLabel.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "+${DebtSimplifier.formatRupees(userBalanceBreakdown.milnaHaiTotal)}",
                                 style = HisaabMonoTextStyles.CardAmount.copy(fontWeight = FontWeight.Bold),
-                                color = if (userBalanceBreakdown.milnaHaiTotal > 0L) HisaabColors.success else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (userBalanceBreakdown.milnaHaiTotal > 0L) HisaabColors.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             Text(
                                 text = strings.youOweLabel.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "−${DebtSimplifier.formatRupees(userBalanceBreakdown.denaHaiTotal)}",
                                 style = HisaabMonoTextStyles.CardAmount.copy(fontWeight = FontWeight.Bold),
-                                color = if (userBalanceBreakdown.denaHaiTotal > 0L) HisaabColors.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (userBalanceBreakdown.denaHaiTotal > 0L) HisaabColors.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        Column(horizontalAlignment = Alignment.End) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.End
+                        ) {
                             Text(
                                 text = strings.tr("TOTAL SPEND", "TOTAL SPEND", "कुल खर्च"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             RupeeText(
@@ -289,6 +314,10 @@ fun GroupDetailScreen(
                 GroupExpensesTabContent(
                     expenses = expenses,
                     currentUserId = currentUserId,
+                    pendingSettlements = pendingVerifications,
+                    isExpenseSettled = isExpenseSettled,
+                    onApproveSettlement = onApproveSettlement,
+                    onDisputeSettlement = onDisputeSettlement,
                     onOpenExpenseDetail = onOpenExpenseDetail,
                     onOpenAddExpense = onOpenAddExpense
                 )
@@ -336,24 +365,25 @@ fun GroupDetailScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.CurrencyRupee,
-                        contentDescription = strings.settleUpLabel,
+                        contentDescription = strings.tr("Settle Up", "Hisaab Karein", "हिसाब करें"),
                         tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = strings.settleUpLabel,
+                        text = strings.tr("Settle Up", "Hisaab Karein", "हिसाब करें"),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Button(
                     onClick = onOpenAddExpense,
                     modifier = Modifier
-                        .weight(1.3f)
+                        .weight(1.25f)
                         .height(50.dp)
                         .testTag("group_add_expense_button"),
                     shape = RoundedCornerShape(8.dp),
@@ -369,10 +399,11 @@ fun GroupDetailScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = strings.tr("+ Add expense", "+ Kharch jodein", "+ खर्च जोड़ें"),
+                        text = strings.tr("Add expense", "Kharch jodein", "खर्च जोड़ें"),
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -384,11 +415,15 @@ fun GroupDetailScreen(
 private fun GroupExpensesTabContent(
     expenses: List<HisaabExpense>,
     currentUserId: String,
+    pendingSettlements: List<HisaabSettlement> = emptyList(),
+    isExpenseSettled: (HisaabExpense) -> Boolean = { false },
+    onApproveSettlement: (String) -> Unit = {},
+    onDisputeSettlement: (String) -> Unit = {},
     onOpenExpenseDetail: (String) -> Unit,
     onOpenAddExpense: () -> Unit
 ) {
     val strings = LocalHisaabStrings.current
-    if (expenses.isEmpty()) {
+    if (expenses.isEmpty() && pendingSettlements.isEmpty()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -408,9 +443,9 @@ private fun GroupExpensesTabContent(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = strings.tr(
-                    en = "Tap '+ Add expense' below to split your first bill.",
-                    hinglish = "Pehla bill split karne ke liye neeche '+ Kharch jodein' dabayein.",
-                    hi = "अपना पहला बिल बांटने के लिए नीचे '+ खर्च जोड़ें' दबाएं।"
+                    en = "Tap 'Add expense' below to split your first bill.",
+                    hinglish = "Pehla bill split karne ke liye neeche 'Kharch jodein' dabayein.",
+                    hi = "अपना पहला बिल बांटने के लिए नीचे 'खर्च जोड़ें' दबाएं।"
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -432,6 +467,20 @@ private fun GroupExpensesTabContent(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (pendingSettlements.isNotEmpty()) {
+            items(
+                pendingSettlements,
+                key = { "exp_tab_pending_${it.id}" }
+            ) { settlement ->
+                PendingPaymentVerificationCard(
+                    settlement = settlement,
+                    currentUserId = currentUserId,
+                    onApproveSettlement = onApproveSettlement,
+                    onDisputeSettlement = onDisputeSettlement
+                )
+            }
+        }
+
         groupedByDate.forEach { (dateLabel, dateExpenses) ->
             item(key = "header_$dateLabel") {
                 Text(
@@ -448,6 +497,8 @@ private fun GroupExpensesTabContent(
                 } else {
                     -myShare
                 }
+                val isSolo = expense.isSoloPersonalExpense
+                val isSettled = !isSolo && isExpenseSettled(expense)
 
                 HisaabCard(
                     modifier = Modifier
@@ -502,29 +553,62 @@ private fun GroupExpensesTabContent(
                         Spacer(modifier = Modifier.width(8.dp))
 
                         Column(horizontalAlignment = Alignment.End) {
-                            RupeeText(
-                                amount = myDelta,
-                                signed = true,
-                                style = HisaabMonoTextStyles.CardAmount,
-                                color = when {
-                                    myDelta > 0L -> HisaabColors.success
-                                    myDelta < 0L -> HisaabColors.error
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            when {
+                                isSolo -> {
+                                    Text(
+                                        text = DebtSimplifier.formatRupees(expense.amount),
+                                        style = HisaabMonoTextStyles.CardAmount,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = strings.tr("Personal · No Split", "Personal · No Split", "व्यक्तिगत खर्च"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                            )
-                            Text(
-                                text = when {
-                                    myDelta > 0L -> strings.youAreOwedLabel
-                                    myDelta < 0L -> strings.youOweLabel
-                                    else -> strings.settledLabel
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = when {
-                                    myDelta > 0L -> HisaabColors.success
-                                    myDelta < 0L -> HisaabColors.error
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                isSettled -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(HisaabColors.successContainer)
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            .testTag("expense_settled_badge_${expense.id}")
+                                    ) {
+                                        Text(
+                                            text = strings.tr("✓ Settled", "✓ Settled", "✓ हिसाब पूरा"),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = HisaabColors.success,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
-                            )
+                                else -> {
+                                    RupeeText(
+                                        amount = myDelta,
+                                        signed = true,
+                                        style = HisaabMonoTextStyles.CardAmount,
+                                        color = when {
+                                            myDelta > 0L -> HisaabColors.success
+                                            myDelta < 0L -> HisaabColors.error
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    Text(
+                                        text = when {
+                                            myDelta > 0L -> strings.youAreOwedLabel
+                                            myDelta < 0L -> strings.youOweLabel
+                                            else -> strings.settledLabel
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = when {
+                                            myDelta > 0L -> HisaabColors.success
+                                            myDelta < 0L -> HisaabColors.error
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -536,6 +620,7 @@ private fun GroupExpensesTabContent(
 /**
  * Screens 8 & 20: Add / Edit Expense Screen (Plus inline trigger for Screens 9 & 10 Split Options)
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddOrEditExpenseScreen(
     group: HisaabGroup,
@@ -1137,44 +1222,42 @@ fun AddOrEditExpenseScreen(
         )
     }
 
-    // Quick Date Picker Dialog
+    // Real Material 3 Calendar DatePickerDialog
     if (showDatePickerDialog) {
-        val dates = listOf("14 Mar 2026", "13 Mar 2026", "12 Mar 2026", "10 Mar 2026", "05 Mar 2026")
-        AlertDialog(
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = System.currentTimeMillis()
+        )
+        DatePickerDialog(
             onDismissRequest = { showDatePickerDialog = false },
-            title = { Text("Select Expense Date") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    dates.forEach { d ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    selectedDateLabel = d
-                                    showDatePickerDialog = false
-                                }
-                                .padding(10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(d, style = MaterialTheme.typography.bodyMedium)
-                            if (selectedDateLabel == d) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val selectedMillis = datePickerState.selectedDateMillis ?: System.currentTimeMillis()
+                        val todayCal = java.util.Calendar.getInstance()
+                        val selCal = java.util.Calendar.getInstance().apply { timeInMillis = selectedMillis }
+                        val isSameDay = todayCal.get(java.util.Calendar.YEAR) == selCal.get(java.util.Calendar.YEAR) &&
+                            todayCal.get(java.util.Calendar.DAY_OF_YEAR) == selCal.get(java.util.Calendar.DAY_OF_YEAR)
+                        selectedDateLabel = if (isSameDay) {
+                            "Today"
+                        } else {
+                            java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.ENGLISH)
+                                .format(java.util.Date(selectedMillis))
                         }
-                    }
+                        showDatePickerDialog = false
+                    },
+                    modifier = Modifier.testTag("confirm_date_picker_button")
+                ) {
+                    Text(strings.tr("Confirm", "Confirm", "चुनें"))
                 }
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(onClick = { showDatePickerDialog = false }) {
-                    Text("Close")
+                    Text(strings.tr("Cancel", "Cancel", "रद्द करें"))
                 }
             }
-        )
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 }
 
@@ -1905,6 +1988,8 @@ fun ExpenseDetailScreen(
     groupName: String,
     currentUserId: String,
     groupMembers: List<GroupMember> = emptyList(),
+    isGroupAdmin: Boolean = false,
+    isSettled: Boolean = false,
     onBack: () -> Unit,
     onEditExpense: () -> Unit,
     onDeleteExpense: () -> Unit,
@@ -1914,6 +1999,11 @@ fun ExpenseDetailScreen(
     val strings = LocalHisaabStrings.current
     var commentText by remember { mutableStateOf("") }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+
+    val canEditOrDelete = expense.ownerId == currentUserId ||
+        expense.paidById == currentUserId ||
+        isGroupAdmin
+    val isSoloPersonal = expense.isSoloPersonalExpense
 
     val myShareOnBill = expense.splits.find { it.memberId == currentUserId }?.amount ?: 0L
     val isPaidByCurrentUser = expense.paidById == currentUserId
@@ -1930,6 +2020,14 @@ fun ExpenseDetailScreen(
     }
     val settleToId = expense.paidById
 
+    val auditTimelineEntries = remember(expense.editHistory, expense.dateLabel, expense.paidByName, expense.amount) {
+        if (expense.editHistory.isNotEmpty()) {
+            expense.editHistory
+        } else {
+            listOf("${expense.dateLabel} • Created by ${expense.paidByName} (${DebtSimplifier.formatRupees(expense.amount)})")
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1942,25 +2040,27 @@ fun ExpenseDetailScreen(
             subtitle = "$groupName • ${expense.dateLabel}",
             onBackClick = onBack,
             trailingContent = {
-                IconButton(
-                    onClick = onEditExpense,
-                    modifier = Modifier.testTag("edit_expense_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Edit Expense",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                IconButton(
-                    onClick = { showDeleteConfirmDialog = true },
-                    modifier = Modifier.testTag("delete_expense_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Delete Expense",
-                        tint = HisaabColors.error
-                    )
+                if (canEditOrDelete) {
+                    IconButton(
+                        onClick = onEditExpense,
+                        modifier = Modifier.testTag("edit_expense_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Expense",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(
+                        onClick = { showDeleteConfirmDialog = true },
+                        modifier = Modifier.testTag("delete_expense_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Delete Expense",
+                            tint = HisaabColors.error
+                        )
+                    }
                 }
             }
         )
@@ -2023,34 +2123,80 @@ fun ExpenseDetailScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    if (owedAmountForThisExpense > 0L && settleFromId != null && settleToId.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Button(
-                            onClick = {
-                                onSettleExpense(settleFromId, settleToId, owedAmountForThisExpense)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .testTag("settle_this_expense_button"),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.secondary,
-                                contentColor = MaterialTheme.colorScheme.onSecondary
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CurrencyRupee,
-                                contentDescription = strings.settleThisExpenseLabel,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "${strings.settleThisExpenseLabel} (${DebtSimplifier.formatRupees(owedAmountForThisExpense)})",
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                    when {
+                        isSoloPersonal -> {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(HisaabColors.surfaceContainerLowest)
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .testTag("solo_personal_expense_banner"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = strings.tr(
+                                        en = "Personal Expense · No Split",
+                                        hinglish = "Personal Expense · No Split",
+                                        hi = "व्यक्तिगत खर्च · कोई बंटवारा नहीं"
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        isSettled -> {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(HisaabColors.successContainer)
+                                    .border(1.dp, HisaabColors.success, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .testTag("expense_settled_banner"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = strings.tr("✓ Settled", "✓ Settled", "✓ हिसाब पूरा हो चुका है"),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = HisaabColors.success
+                                )
+                            }
+                        }
+
+                        owedAmountForThisExpense > 0L && settleFromId != null && settleToId.isNotBlank() -> {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Button(
+                                onClick = {
+                                    onSettleExpense(settleFromId, settleToId, owedAmountForThisExpense)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp)
+                                    .testTag("settle_this_expense_button"),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondary,
+                                    contentColor = MaterialTheme.colorScheme.onSecondary
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CurrencyRupee,
+                                    contentDescription = strings.settleThisExpenseLabel,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "${strings.settleThisExpenseLabel} (${DebtSimplifier.formatRupees(owedAmountForThisExpense)})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -2072,6 +2218,7 @@ fun ExpenseDetailScreen(
                         val isPayer = split.memberId == expense.paidById
                         val resolvedMember = groupMembers.find { it.id == split.memberId }
                         val resolvedName = resolvedMember?.name ?: split.memberName
+                        val firstName = resolvedName.trim().substringBefore(" ").ifBlank { resolvedName }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2094,7 +2241,12 @@ fun ExpenseDetailScreen(
                                     Text(
                                         text = if (isPayer) {
                                             val paidPrefix = strings.tr("Paid", "Paid", "भुगतान")
-                                            "$paidPrefix ${DebtSimplifier.formatRupees(expense.amount)} · ${strings.yourShareLabel} ${DebtSimplifier.formatRupees(split.amount)}"
+                                            val sharePrefix = if (split.memberId == currentUserId) {
+                                                strings.yourShareLabel
+                                            } else {
+                                                strings.tr("${firstName}'s share", "Unka Hissa", "उनका हिस्सा")
+                                            }
+                                            "$paidPrefix ${DebtSimplifier.formatRupees(expense.amount)} · $sharePrefix ${DebtSimplifier.formatRupees(split.amount)}"
                                         } else {
                                             val owesPrefix = strings.tr("Owes", "Dena Hai", "देना है")
                                             "$owesPrefix ${DebtSimplifier.formatRupees(split.amount)}"
@@ -2110,6 +2262,95 @@ fun ExpenseDetailScreen(
                                 style = HisaabMonoTextStyles.CardAmount,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                        }
+                    }
+                }
+            }
+
+            // Vertical Timeline Card: "Edit History / Audit Log" (matching Stitch Expense Detail layout)
+            HisaabCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("expense_edit_history_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = "Edit History / Audit Log",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = strings.tr(
+                                en = "Edit History / Audit Log",
+                                hinglish = "Edit History / Audit Log",
+                                hi = "संपादन इतिहास / ऑडिट लॉग"
+                            ),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 6.dp)
+                    ) {
+                        auditTimelineEntries.forEachIndexed { idx, entry ->
+                            val isLatest = idx == auditTimelineEntries.lastIndex
+                            val isEditedEntry = idx > 0
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                // Left Timeline Column (Node + Vertical connector line)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.fillMaxHeight()
+                                ) {
+                                    Spacer(modifier = Modifier.height(5.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isEditedEntry || isLatest) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.outlineVariant
+                                            )
+                                    )
+                                    if (!isLatest) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(2.dp)
+                                                .weight(1f)
+                                                .background(MaterialTheme.colorScheme.outlineVariant)
+                                        )
+                                    }
+                                }
+
+                                // Right Audit Log Text
+                                Text(
+                                    text = entry,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontFamily = FiraCodeFontFamily,
+                                        fontWeight = if (isEditedEntry) FontWeight.SemiBold else FontWeight.Normal
+                                    ),
+                                    color = if (isEditedEntry) MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(bottom = if (isLatest) 2.dp else 12.dp)
+                                )
+                            }
                         }
                     }
                 }

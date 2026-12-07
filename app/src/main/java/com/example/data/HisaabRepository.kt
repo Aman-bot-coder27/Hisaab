@@ -740,10 +740,56 @@ class HisaabRepository(private val db: FirebaseFirestore) {
     suspend fun deleteGroup(groupId: String): Result<Unit> {
         var docPath = "groups/$groupId"
         return try {
-            requireUserId()
+            val uid = requireUserId()
             val docRef = db.collection("groups").document(groupId)
             docPath = docRef.path
+            val snap = docRef.get().await()
+            val group = snap.toObject(HisaabGroup::class.java)
+            if (group != null && group.ownerId.isNotBlank() && group.ownerId != uid) {
+                return Result.failure(IllegalAccessException("Only Group Admin can delete the group."))
+            }
             docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearGroupHistoryAdminOnly(groupId: String): Result<Unit> {
+        var docPath = "groups/$groupId"
+        return try {
+            val uid = requireUserId()
+            val groupRef = db.collection("groups").document(groupId)
+            docPath = groupRef.path
+            val groupSnap = groupRef.get().await()
+            val group = groupSnap.toObject(HisaabGroup::class.java)
+            if (group != null && group.ownerId.isNotBlank() && group.ownerId != uid) {
+                return Result.failure(IllegalAccessException("Only Group Admin can clear group history."))
+            }
+
+            val batch = db.batch()
+            val expSnap = db.collection("expenses")
+                .whereEqualTo("groupId", groupId)
+                .whereArrayContains("memberIds", uid)
+                .get()
+                .await()
+            for (doc in expSnap.documents) {
+                batch.delete(doc.reference)
+            }
+
+            val setSnap = db.collection("settlements")
+                .whereEqualTo("groupId", groupId)
+                .whereArrayContains("memberIds", uid)
+                .get()
+                .await()
+            for (doc in setSnap.documents) {
+                batch.delete(doc.reference)
+            }
+
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -761,6 +807,7 @@ class HisaabRepository(private val db: FirebaseFirestore) {
             val docRef = db.collection("expenses").document(docId)
             docPath = docRef.path
             val safeMemberIds = (memberIds + uid).distinct()
+            val safeEditHistory = expense.editHistory.map { it.take(240) }.take(100)
 
             docRef.set(
                 mapOf(
@@ -778,7 +825,8 @@ class HisaabRepository(private val db: FirebaseFirestore) {
                     "splitsJson" to expense.splitsJson.ifBlank { "{}" },
                     "commentsJson" to expense.commentsJson.ifBlank { "[]" },
                     "notes" to expense.notes.take(1000),
-                    "createdAt" to (if (expense.createdAt > 0) expense.createdAt else System.currentTimeMillis())
+                    "createdAt" to (if (expense.createdAt > 0) expense.createdAt else System.currentTimeMillis()),
+                    "editHistory" to safeEditHistory
                 )
             ).await()
             Result.success(docId)
@@ -842,6 +890,7 @@ class HisaabRepository(private val db: FirebaseFirestore) {
                     "method" to safeMethod,
                     "referenceId" to encodedRef,
                     "status" to safeStatus,
+                    "expenseId" to settlement.expenseId.take(128),
                     "memberIds" to safeMemberIds,
                     "settledAt" to (if (settlement.settledAt > 0) settlement.settledAt else System.currentTimeMillis())
                 )
@@ -893,6 +942,7 @@ class HisaabRepository(private val db: FirebaseFirestore) {
                     "method" to safeMethod,
                     "referenceId" to encodedRef,
                     "status" to safeStatus,
+                    "expenseId" to settlement.expenseId.take(128),
                     "memberIds" to safeMemberIds,
                     "settledAt" to (if (settlement.settledAt > 0) settlement.settledAt else System.currentTimeMillis())
                 )
@@ -958,12 +1008,14 @@ class HisaabRepository(private val db: FirebaseFirestore) {
             val docId = notif.id.ifBlank { "notif_${System.currentTimeMillis()}" }
             val docRef = db.collection("notifications").document(docId)
             docPath = docRef.path
-            val safeType = if (notif.type in listOf("REMINDER", "EXPENSE", "SETTLEMENT", "INVITE")) notif.type else "REMINDER"
+            val safeType = if (notif.type in listOf("REMINDER", "EXPENSE", "SETTLEMENT", "INVITE", "GROUP")) notif.type else "REMINDER"
+            val resolvedOwner = notif.ownerId.ifBlank { notif.targetUserId.ifBlank { uid } }
 
             docRef.set(
                 mapOf(
                     "id" to docId,
-                    "ownerId" to notif.ownerId.ifBlank { uid },
+                    "ownerId" to resolvedOwner,
+                    "targetUserId" to resolvedOwner,
                     "senderId" to uid,
                     "type" to safeType,
                     "title" to notif.title.take(140).ifEmpty { "Hisaab Notification" },
@@ -983,17 +1035,91 @@ class HisaabRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    /**
+     * Broadcasts an individual notification document in Firestore `notifications` for each registered
+     * group member (`ownerId = memberId`, `targetUserId = memberId`), so each member receives the update
+     * and can independently dismiss/delete their own notification without affecting other members.
+     */
+    suspend fun broadcastGroupNotification(
+        memberIds: List<String>,
+        type: String,
+        title: String,
+        body: String,
+        groupId: String,
+        amount: Long = 0L
+    ): Result<Unit> {
+        var docPath = "notifications"
+        return try {
+            val uid = requireUserId()
+            val now = System.currentTimeMillis()
+            val safeType = if (type in listOf("REMINDER", "EXPENSE", "SETTLEMENT", "INVITE", "GROUP")) type else "EXPENSE"
+            val recipients = (memberIds + uid)
+                .distinct()
+                .filter { it.isNotBlank() && !it.startsWith("placeholder_") }
+
+            val batch = db.batch()
+            for ((idx, targetId) in recipients.withIndex()) {
+                val docId = "notif_${now}_${idx}_${targetId.takeLast(6)}"
+                val ref = db.collection("notifications").document(docId)
+                docPath = ref.path
+                batch.set(
+                    ref,
+                    mapOf(
+                        "id" to docId,
+                        "ownerId" to targetId,
+                        "targetUserId" to targetId,
+                        "senderId" to uid,
+                        "type" to safeType,
+                        "title" to title.take(140).ifEmpty { "Hisaab Update" },
+                        "body" to body.take(300).ifEmpty { "Group ledger updated" },
+                        "groupId" to groupId.take(128),
+                        "amount" to amount.coerceIn(0L, 100000000L),
+                        "isRead" to false,
+                        "createdAt" to now
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Deletes a notification document owned by the current user (`ownerId == uid` / `targetUserId == uid`).
+     */
+    suspend fun deleteNotification(notificationId: String): Result<Unit> {
+        var docPath = "notifications/$notificationId"
+        return try {
+            requireUserId()
+            val docRef = db.collection("notifications").document(notificationId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
     suspend fun markAllNotificationsRead(notifications: List<AppNotification>): Result<Unit> {
         var docPath = "notifications"
         return try {
             val uid = requireUserId()
-            for (n in notifications.filter { !it.isRead && it.ownerId == uid }) {
+            for (n in notifications.filter { !it.isRead && (it.ownerId == uid || it.targetUserId == uid) }) {
                 val ref = db.collection("notifications").document(n.id)
                 docPath = ref.path
                 ref.update(
                     mapOf(
                         "id" to n.id,
-                        "ownerId" to n.ownerId,
+                        "ownerId" to n.ownerId.ifBlank { uid },
+                        "targetUserId" to n.targetUserId.ifBlank { n.ownerId.ifBlank { uid } },
                         "senderId" to n.senderId,
                         "type" to n.type,
                         "title" to n.title,

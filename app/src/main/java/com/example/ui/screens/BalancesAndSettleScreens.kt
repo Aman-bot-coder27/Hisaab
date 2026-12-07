@@ -40,6 +40,243 @@ import com.example.ui.theme.HisaabMonoTextStyles
 import com.example.ui.theme.LocalHisaabStrings
 
 /**
+ * Reusable Stitch-aligned "Pending Payment Verification" Card used across Group Expenses tab,
+ * Group Balances tab, and Activity feed.
+ */
+@Composable
+fun PendingPaymentVerificationCard(
+    settlement: HisaabSettlement,
+    currentUserId: String,
+    groupNameLabel: String? = null,
+    onApproveSettlement: (String) -> Unit,
+    onDisputeSettlement: (String) -> Unit
+) {
+    val strings = LocalHisaabStrings.current
+    val isCurrentUserRecipient = settlement.toMemberId == currentUserId
+    val isCashSettlement = settlement.method.equals("CASH", ignoreCase = true)
+
+    HisaabCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("pending_verification_card_${settlement.id}"),
+        containerColor = if (settlement.isDisputed) HisaabColors.errorContainer else HisaabColors.surfaceContainerLow,
+        borderColor = if (settlement.isDisputed) HisaabColors.error else MaterialTheme.colorScheme.primary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Top Title Row + Timestamp Pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (settlement.isDisputed) Icons.Default.ErrorOutline else Icons.Default.VerifiedUser,
+                        contentDescription = "Pending payment verification",
+                        tint = if (settlement.isDisputed) HisaabColors.error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (settlement.isDisputed) {
+                            strings.tr(
+                                en = "Disputed Payment Claim",
+                                hinglish = "Disputed Payment Claim",
+                                hi = "विवादित भुगतान दावा"
+                            )
+                        } else {
+                            strings.tr(
+                                en = "Pending Payment Verification",
+                                hinglish = "Pending Payment Verification",
+                                hi = "लंबित भुगतान सत्यापन"
+                            )
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (settlement.isDisputed) HisaabColors.errorContainer else HisaabColors.warningContainer)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = settlement.timestampLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FiraCodeFontFamily,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = if (settlement.isDisputed) HisaabColors.error else HisaabColors.warning,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            // Inner White Claim Box
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(HisaabColors.surfaceContainerLowest)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                    .padding(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (isCurrentUserRecipient) {
+                            "${settlement.fromMemberName} claims ${DebtSimplifier.formatRupees(settlement.amount)} paid via ${settlement.method}"
+                        } else {
+                            "${settlement.fromMemberName} → ${settlement.toMemberName}: ${DebtSimplifier.formatRupees(settlement.amount)} via ${settlement.method}"
+                        },
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isCashSettlement) {
+                                "Method: Cash (2-Step Verification)"
+                            } else {
+                                "UTR: ${settlement.cleanUtr.ifBlank { settlement.upiTxId }}"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FiraCodeFontFamily,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = groupNameLabel?.takeIf { it.isNotBlank() } ?: settlement.timestampLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            if (settlement.isPendingVerification && isCurrentUserRecipient) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { onApproveSettlement(settlement.id) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .testTag("verify_approve_settlement_${settlement.id}"),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = HisaabColors.success,
+                            contentColor = androidx.compose.ui.graphics.Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = strings.tr(
+                                en = "✓ Verify & Approve",
+                                hinglish = "✓ Verify & Approve",
+                                hi = "✓ सत्यापित करें"
+                            ),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = { onDisputeSettlement(settlement.id) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .testTag("dispute_settlement_${settlement.id}"),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, HisaabColors.error),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = HisaabColors.surfaceContainerLowest,
+                            contentColor = HisaabColors.error
+                        ),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = strings.tr(
+                                en = "✕ Dispute / Not Received",
+                                hinglish = "✕ Dispute / Not Received",
+                                hi = "✕ प्राप्त नहीं हुआ"
+                            ),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = HisaabColors.error,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(
+                            if (settlement.isDisputed) HisaabColors.errorContainer
+                            else HisaabColors.warningContainer
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (settlement.isDisputed) {
+                            strings.tr(
+                                en = "✕ Disputed — Balance not reduced (Check UTR / Cash)",
+                                hinglish = "✕ Disputed — Balance kam nahi hua (UTR / Cash check karein)",
+                                hi = "✕ विवादित — हिसाब कम नहीं हुआ"
+                            )
+                        } else {
+                            strings.tr(
+                                en = "Awaiting ${settlement.toMemberName}'s verification to settle balance",
+                                hinglish = "${settlement.toMemberName} ke verify karne ke baad balance kam hoga",
+                                hi = "${settlement.toMemberName} द्वारा सत्यापित होने पर हिसाब पूरा होगा"
+                            )
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (settlement.isDisputed) HisaabColors.error else HisaabColors.warning,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * Screen 12: Group Balances (Simplified Debts Tab inside Group Detail)
  */
 @Composable
@@ -161,14 +398,14 @@ fun GroupBalancesTabContent(
             }
         }
 
-        // 2. Pending UPI Verification / Disputed Settlements Card
+        // 2. Pending UPI / Cash Verification & Disputed Settlements Card
         if (pendingOrDisputedSettlements.isNotEmpty()) {
             item {
                 Text(
                     text = strings.tr(
-                        en = "UPI PAYMENT VERIFICATION (${pendingOrDisputedSettlements.size})",
-                        hinglish = "UPI PAYMENT VERIFICATION (${pendingOrDisputedSettlements.size})",
-                        hi = "यूपीआई भुगतान सत्यापन (${pendingOrDisputedSettlements.size})"
+                        en = "PAYMENT VERIFICATION (${pendingOrDisputedSettlements.size})",
+                        hinglish = "PAYMENT VERIFICATION (${pendingOrDisputedSettlements.size})",
+                        hi = "भुगतान सत्यापन (${pendingOrDisputedSettlements.size})"
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -179,141 +416,12 @@ fun GroupBalancesTabContent(
                 pendingOrDisputedSettlements,
                 key = { "pending_settlement_${it.id}" }
             ) { settlement ->
-                val isCurrentUserRecipient = settlement.toMemberId == currentUserId
-                val recipientMember = members.find { it.id == settlement.toMemberId }
-                val isRecipientPlaceholder = recipientMember?.isPlaceholder == true
-                val youWord = strings.tr("You", "Aap", "आप")
-
-                HisaabCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("pending_verification_card_${settlement.id}"),
-                    containerColor = if (settlement.isDisputed) HisaabColors.errorContainer else HisaabColors.warningContainer
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${if (settlement.fromMemberId == currentUserId) youWord else settlement.fromMemberName} → ${if (isCurrentUserRecipient) youWord else settlement.toMemberName}",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "12-Digit UTR: ${settlement.cleanUtr.ifBlank { settlement.upiTxId }} • ${settlement.timestampLabel}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FiraCodeFontFamily),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            RupeeText(
-                                amount = settlement.amount,
-                                style = HisaabMonoTextStyles.CardAmount,
-                                color = if (settlement.isDisputed) HisaabColors.error else HisaabColors.warning
-                            )
-                        }
-
-                        // Status Badge
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = when {
-                                    settlement.isDisputed -> strings.tr(
-                                        en = "Disputed / Wrong Amount (Balance Not Reduced)",
-                                        hinglish = "Disputed / Galat Amount (Balance Kam Nahi Hua)",
-                                        hi = "विवादित / गलत राशि (हिसाब कम नहीं हुआ)"
-                                    )
-                                    isRecipientPlaceholder -> strings.tr(
-                                        en = "Pending Recipient Verification (Not on app yet)",
-                                        hinglish = "Pending Recipient Verification (Abhi app par nahi hain)",
-                                        hi = "प्राप्तकर्ता सत्यापन बाकी (अभी ऐप पर नहीं हैं)"
-                                    )
-                                    else -> strings.tr(
-                                        en = "Pending Recipient Verification",
-                                        hinglish = "Pending Recipient Verification",
-                                        hi = "प्राप्तकर्ता सत्यापन बाकी"
-                                    )
-                                },
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (settlement.isDisputed) HisaabColors.error else HisaabColors.warning
-                            )
-                        }
-
-                        if (settlement.isPendingVerification && isCurrentUserRecipient) {
-                            Text(
-                                text = strings.tr(
-                                    en = "Check your bank/UPI app for ₹${settlement.amount} with UTR ${settlement.cleanUtr} before approving.",
-                                    hinglish = "Approve karne se pehle apne bank/UPI app mein UTR ${settlement.cleanUtr} ke saath ₹${settlement.amount} check karein.",
-                                    hi = "स्वीकृत करने से पहले अपने बैंक/यूपीआई ऐप में UTR ${settlement.cleanUtr} के साथ ₹${settlement.amount} जांचें।"
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Button(
-                                    onClick = { onApproveSettlement(settlement.id) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(40.dp)
-                                        .testTag("verify_approve_settlement_${settlement.id}"),
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = HisaabColors.success,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                ) {
-                                    Text(
-                                        text = strings.tr(
-                                            en = "Verify & Approve",
-                                            hinglish = "Verify & Approve",
-                                            hi = "सत्यापित और स्वीकृत करें"
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-
-                                OutlinedButton(
-                                    onClick = { onDisputeSettlement(settlement.id) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(40.dp)
-                                        .testTag("dispute_settlement_${settlement.id}"),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, HisaabColors.error)
-                                ) {
-                                    Text(
-                                        text = strings.tr(
-                                            en = "Dispute / Wrong Amount",
-                                            hinglish = "Dispute / Galat Amount",
-                                            hi = "विवाद / गलत राशि"
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = HisaabColors.error,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                PendingPaymentVerificationCard(
+                    settlement = settlement,
+                    currentUserId = currentUserId,
+                    onApproveSettlement = onApproveSettlement,
+                    onDisputeSettlement = onDisputeSettlement
+                )
             }
         }
 
@@ -835,7 +943,7 @@ private fun parseUpiActivityResponse(data: Intent?, resultCode: Int): Pair<UpiRe
 }
 
 /**
- * Screen 13: Settle Up (Directional Pre-Fill + 2-Step UPI Verification with Mandatory 12-Digit UTR)
+ * Screen 13: Settle Up (Strict Over-Settlement Cap + 2-Step UPI & 2-Step Cash Verification + UPI Ready ✓ Privacy)
  */
 @Composable
 fun SettleUpScreen(
@@ -845,6 +953,7 @@ fun SettleUpScreen(
     initialFromMemberId: String?,
     initialToMemberId: String?,
     initialAmount: Long?,
+    initialExpenseId: String? = null,
     computeDirectionalOwed: (groupId: String, fromMemberId: String, toMemberId: String) -> Long = { _, _, _ -> 0L },
     onBack: () -> Unit,
     onSettlementRecorded: (HisaabSettlement) -> Unit,
@@ -900,26 +1009,31 @@ fun SettleUpScreen(
         )
 
     val directionalOwedAmount = computeDirectionalOwed(currentGroup.id, fromMember.id, toMember.id)
+    val owedBalance = directionalOwedAmount.coerceAtLeast(0L)
 
     var amountInput by remember {
-        val startAmt = (initialAmount ?: directionalOwedAmount).coerceAtLeast(0L)
+        val startAmt = if (owedBalance > 0L) {
+            (initialAmount ?: owedBalance).coerceIn(0L, owedBalance)
+        } else {
+            0L
+        }
         mutableStateOf(startAmt.toString())
     }
     var hasUsedInitialExplicitAmount by remember { mutableStateOf(false) }
 
-    // Whenever group, payer, or recipient changes, pre-fill ONLY with the exact directional amount payer owes recipient (never abs() across directions)
-    LaunchedEffect(currentGroup.id, fromMember.id, toMember.id) {
+    // Whenever group, payer, or recipient changes, pre-fill ONLY with the exact directional amount payer owes recipient (never abs() across directions, and capped at owedBalance)
+    LaunchedEffect(currentGroup.id, fromMember.id, toMember.id, owedBalance) {
         if (!hasUsedInitialExplicitAmount && initialAmount != null &&
             fromMember.id == (initialFromMemberId ?: fromMember.id) &&
             toMember.id == (initialToMemberId ?: toMember.id)
         ) {
             hasUsedInitialExplicitAmount = true
-            val dirAmt = computeDirectionalOwed(currentGroup.id, fromMember.id, toMember.id)
-            amountInput = (if (dirAmt > 0L) initialAmount.coerceAtLeast(0L) else 0L).toString()
+            val dirAmt = computeDirectionalOwed(currentGroup.id, fromMember.id, toMember.id).coerceAtLeast(0L)
+            amountInput = (if (dirAmt > 0L) initialAmount.coerceIn(0L, dirAmt) else 0L).toString()
         } else {
             hasUsedInitialExplicitAmount = true
-            val dirAmt = computeDirectionalOwed(currentGroup.id, fromMember.id, toMember.id)
-            amountInput = dirAmt.coerceAtLeast(0L).toString()
+            val dirAmt = computeDirectionalOwed(currentGroup.id, fromMember.id, toMember.id).coerceAtLeast(0L)
+            amountInput = dirAmt.toString()
         }
     }
 
@@ -938,7 +1052,10 @@ fun SettleUpScreen(
     val numericAmountDouble = amountInput.trim().toDoubleOrNull() ?: 0.0
     val numericAmount = kotlin.math.round(numericAmountDouble).toLong().coerceAtLeast(if (numericAmountDouble >= 1.0) 1L else 0L)
     val isPayerCurrentUser = fromMember.id == currentUserId
-    val canPayViaUpi = isDistinctTransfer && isPayerCurrentUser && toMember.hasValidUpi && numericAmountDouble >= 1.0
+    val isZeroOwed = isDistinctTransfer && owedBalance <= 0L
+    val isOverSettlement = isDistinctTransfer && owedBalance > 0L && numericAmountDouble > owedBalance.toDouble() + 0.005
+    val isValidSettleAmount = isDistinctTransfer && owedBalance > 0L && numericAmountDouble >= 1.0 && !isOverSettlement
+    val canPayViaUpi = isValidSettleAmount && isPayerCurrentUser && toMember.hasValidUpi
 
     // Real Android UPI Intent ActivityResultLauncher — NEVER immediately settles on return!
     // Always opens the 2-Step UPI Verification Dialog requiring exact amount + mandatory 12-digit UTR.
@@ -1083,24 +1200,26 @@ fun SettleUpScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        // Privacy & Clean UI: never display raw UPI ID; show "UPI Ready ✓" instead
                         Text(
                             text = if (toMember.hasValidUpi) {
-                                toMember.upiId
+                                "UPI Ready ✓"
                             } else {
                                 strings.tr("No UPI ID yet", "Abhi UPI ID nahi hai", "अभी यूपीआई आईडी नहीं है")
                             },
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FiraCodeFontFamily),
-                            color = if (toMember.hasValidUpi) MaterialTheme.colorScheme.secondary else HisaabColors.warning,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (toMember.hasValidUpi) HisaabColors.success else HisaabColors.warning,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("recipient_upi_ready_badge")
                         )
                     }
                 }
             }
 
-            // Directional Zero-Owed Info Banner (e.g., "You don't owe Ganesh Meghwal anything")
-            if (isDistinctTransfer && directionalOwedAmount <= 0L) {
+            // Directional Zero-Owed Info Banner (e.g., "You don't owe Ganesh Meghwal anything" / "Koi hisaab baaki nahi hai")
+            if (isZeroOwed) {
                 val reverseOwed = computeDirectionalOwed(currentGroup.id, toMember.id, fromMember.id)
                 Box(
                     modifier = Modifier
@@ -1112,6 +1231,15 @@ fun SettleUpScreen(
                         .testTag("directional_zero_owed_banner")
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = strings.tr(
+                                en = "Koi hisaab baaki nahi hai · No balance owed to settle",
+                                hinglish = "Koi hisaab baaki nahi hai",
+                                hi = "कोई हिसाब बाकी नहीं है"
+                            ),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = HisaabColors.error
+                        )
                         Text(
                             text = if (fromMember.id == currentUserId) {
                                 strings.tr(
@@ -1127,7 +1255,7 @@ fun SettleUpScreen(
                                     hi = "${fromMember.name} को $targetLabel कुछ नहीं देना है"
                                 )
                             },
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         if (reverseOwed > 0L) {
@@ -1196,12 +1324,12 @@ fun SettleUpScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "${strings.tr("Owed", "Baaki", "बकाया")}: ${DebtSimplifier.formatRupees(directionalOwedAmount)}",
+                            text = "${strings.tr("Baaki", "Baaki", "बकाया")}: ${DebtSimplifier.formatRupees(owedBalance)}",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FiraCodeFontFamily,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = if (directionalOwedAmount > 0L) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (owedBalance > 0L) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     OutlinedTextField(
@@ -1217,17 +1345,19 @@ fun SettleUpScreen(
                                 }
                             }
                         },
+                        enabled = owedBalance > 0L && hasEnoughMembers,
+                        isError = isOverSettlement || isZeroOwed,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settle_amount_input"),
                         textStyle = HisaabMonoTextStyles.HeroDisplay.copy(
-                            color = MaterialTheme.colorScheme.secondary
+                            color = if (owedBalance > 0L && !isOverSettlement) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         prefix = {
                             Text(
                                 text = "₹ ",
                                 style = HisaabMonoTextStyles.HeroDisplay,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = if (owedBalance > 0L && !isOverSettlement) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         },
                         singleLine = true,
@@ -1235,9 +1365,63 @@ fun SettleUpScreen(
                         shape = RoundedCornerShape(8.dp)
                     )
 
+                    // Stitch Over-Settlement Lock Pill: "Max due: ₹{owedBalance} (Over-settlement locked)"
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(HisaabColors.surfaceContainerHigh)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("over_settlement_lock_pill"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "Over-settlement locked",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Max due: ${DebtSimplifier.formatRupees(owedBalance)} (Over-settlement locked)",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FiraCodeFontFamily,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (isZeroOwed) {
+                        Text(
+                            text = strings.tr(
+                                en = "Koi hisaab baaki nahi hai",
+                                hinglish = "Koi hisaab baaki nahi hai",
+                                hi = "कोई हिसाब बाकी नहीं है"
+                            ),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = HisaabColors.error,
+                            modifier = Modifier.testTag("zero_balance_input_error")
+                        )
+                    } else if (isOverSettlement) {
+                        Text(
+                            text = strings.tr(
+                                en = "Baaki ${DebtSimplifier.formatRupees(owedBalance)} se zyada settle nahi kar sakte",
+                                hinglish = "Baaki ${DebtSimplifier.formatRupees(owedBalance)} se zyada settle nahi kar sakte",
+                                hi = "बाकी ${DebtSimplifier.formatRupees(owedBalance)} से ज़्यादा हिसाब नहीं चुका सकते"
+                            ),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = HisaabColors.error,
+                            modifier = Modifier.testTag("over_settlement_cap_error")
+                        )
+                    }
+
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it.take(60) },
+                        enabled = owedBalance > 0L && hasEnoughMembers,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settle_note_input"),
@@ -1306,7 +1490,7 @@ fun SettleUpScreen(
                     }
                 }
 
-                // Real UPI Intent Button
+                // Real UPI Intent Button (Hides raw UPI ID -> shows "UPI Ready ✓")
                 Button(
                     onClick = {
                         if (!hasEnoughMembers || fromMember.id == toMember.id) {
@@ -1317,6 +1501,14 @@ fun SettleUpScreen(
                                     hi = "हिसाब चुकाने के लिए समूह में कम से कम एक दोस्त जोड़ें।"
                                 )
                             )
+                            return@Button
+                        }
+                        if (owedBalance <= 0L) {
+                            onShowMessage("Koi hisaab baaki nahi hai")
+                            return@Button
+                        }
+                        if (isOverSettlement) {
+                            onShowMessage("Baaki ${DebtSimplifier.formatRupees(owedBalance)} se zyada settle nahi kar sakte")
                             return@Button
                         }
                         if (numericAmountDouble < 1.0) {
@@ -1373,9 +1565,9 @@ fun SettleUpScreen(
                     Text(
                         text = if (hasEnoughMembers && toMember.hasValidUpi) {
                             strings.tr(
-                                en = "Pay ${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)} via UPI (${toMember.upiId})",
-                                hinglish = "UPI se ${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)} Pay karein (${toMember.upiId})",
-                                hi = "यूपीआई से ${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)} चुकाएं (${toMember.upiId})"
+                                en = "Pay ${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)} via UPI (UPI Ready ✓)",
+                                hinglish = "UPI se ${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)} Pay karein (UPI Ready ✓)",
+                                hi = "यूपीआई से ${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)} चुकाएं (UPI Ready ✓)"
                             )
                         } else {
                             strings.tr(
@@ -1390,7 +1582,7 @@ fun SettleUpScreen(
                     )
                 }
 
-                // Separate Record Cash Payment Button
+                // Separate Record Cash Payment Button (2-Step Cash Verification for registered users; instant for Placeholder)
                 OutlinedButton(
                     onClick = {
                         if (!hasEnoughMembers || fromMember.id == toMember.id) {
@@ -1403,6 +1595,14 @@ fun SettleUpScreen(
                             )
                             return@OutlinedButton
                         }
+                        if (owedBalance <= 0L) {
+                            onShowMessage("Koi hisaab baaki nahi hai")
+                            return@OutlinedButton
+                        }
+                        if (isOverSettlement) {
+                            onShowMessage("Baaki ${DebtSimplifier.formatRupees(owedBalance)} se zyada settle nahi kar sakte")
+                            return@OutlinedButton
+                        }
                         if (numericAmountDouble <= 0.0 || numericAmount <= 0L) {
                             onShowMessage(
                                 strings.tr(
@@ -1413,6 +1613,8 @@ fun SettleUpScreen(
                             )
                             return@OutlinedButton
                         }
+                        val cashStatus = if (toMember.isPlaceholder) "VERIFIED" else "PENDING_VERIFICATION"
+                        val cashRef = if (toMember.isPlaceholder) "PLACEHOLDER_CASH/${System.currentTimeMillis() % 1000000}" else null
                         val recorded = onRecordSettlement(
                             currentGroup.id,
                             fromMember.id,
@@ -1420,12 +1622,12 @@ fun SettleUpScreen(
                             numericAmount,
                             "CASH",
                             note,
-                            null,
-                            "VERIFIED"
+                            cashRef,
+                            cashStatus
                         )
                         onSettlementRecorded(recorded)
                     },
-                    enabled = isDistinctTransfer && numericAmountDouble >= 1.0,
+                    enabled = isValidSettleAmount,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -1436,14 +1638,34 @@ fun SettleUpScreen(
                     Icon(imageVector = Icons.Default.CheckCircleOutline, contentDescription = "Record Cash")
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = strings.tr(
-                            en = "Record Cash Payment (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})",
-                            hinglish = "Cash Payment Record Karein (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})",
-                            hi = "नकद भुगतान दर्ज करें (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})"
-                        ),
+                        text = if (toMember.isPlaceholder) {
+                            strings.tr(
+                                en = "Record Cash (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)}) · Recorded (Placeholder)",
+                                hinglish = "Cash Record Karein (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)}) · Recorded (Placeholder)",
+                                hi = "नकद दर्ज करें (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)}) · Recorded (Placeholder)"
+                            )
+                        } else {
+                            strings.tr(
+                                en = "Record Cash Payment (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})",
+                                hinglish = "Cash Payment Record Karein (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})",
+                                hi = "नकद भुगतान दर्ज करें (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})"
+                            )
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         softWrap = false
+                    )
+                }
+
+                if (hasEnoughMembers && !toMember.isPlaceholder) {
+                    Text(
+                        text = strings.tr(
+                            en = "2-Step Cash Verification: Group balance updates after ${toMember.name} taps 'Confirm Cash Received' in their app.",
+                            hinglish = "2-Step Cash Verification: Jab ${toMember.name} apne app mein 'Confirm Cash Received' dabayenge tab group balance kam hoga.",
+                            hi = "2-चरणीय नकद सत्यापन: जब ${toMember.name} अपने ऐप में 'नकद प्राप्ति की पुष्टि करें' दबाएंगे तब समूह का हिसाब अपडेट होगा।"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
@@ -1460,30 +1682,23 @@ fun SettleUpScreen(
                             )
                             return@Button
                         }
-                        if (numericAmountDouble <= 0.0) {
-                            onShowMessage(
-                                strings.tr(
-                                    en = "Enter an amount greater than ₹0",
-                                    hinglish = "₹0 se bada amount daalein",
-                                    hi = "₹0 से अधिक राशि दर्ज करें"
-                                )
-                            )
+                        if (owedBalance <= 0L) {
+                            onShowMessage("Koi hisaab baaki nahi hai")
                             return@Button
                         }
-                        val upiLine = if (toMember.hasValidUpi) {
-                            "\nPay via UPI ID: ${toMember.upiId}"
-                        } else {
-                            ""
+                        if (isOverSettlement) {
+                            onShowMessage("Baaki ${DebtSimplifier.formatRupees(owedBalance)} se zyada settle nahi kar sakte")
+                            return@Button
                         }
                         val code6 = currentGroup.sixCharInviteCode
-                        val requestMsg = "Hi ${fromMember.name}, a friendly reminder from Hisaab (${currentGroup.name}): ${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)} is due to ${toMember.name}.$upiLine\n6-Digit Invite Code: $code6\nTap to join in app: hisaab://join?code=$code6\nDirect APK Download: https://github.com/Aman-bot-coder27/Hisaab/releases/latest/download/app-debug.apk\n— Hisaab kitaab, bina jhagde ke"
+                        val requestMsg = "Hi ${fromMember.name}, a friendly reminder from Hisaab (${currentGroup.name}): ${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)} is due to ${toMember.name}.\n6-Digit Invite Code: $code6\nTap to join in app: hisaab://join?code=$code6\nDirect APK Download: https://github.com/Aman-bot-coder27/Hisaab/releases/latest/download/app-debug.apk\n— Hisaab kitaab, bina jhagde ke"
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, requestMsg)
                         }
                         context.startActivity(Intent.createChooser(sendIntent, "Send Payment Request"))
                     },
-                    enabled = isDistinctTransfer && numericAmountDouble >= 1.0,
+                    enabled = isValidSettleAmount,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -1520,16 +1735,17 @@ fun SettleUpScreen(
                             )
                             return@OutlinedButton
                         }
-                        if (numericAmountDouble <= 0.0 || numericAmount <= 0L) {
-                            onShowMessage(
-                                strings.tr(
-                                    en = "Enter an amount greater than ₹0",
-                                    hinglish = "₹0 se bada amount daalein",
-                                    hi = "₹0 से अधिक राशि दर्ज करें"
-                                )
-                            )
+                        if (owedBalance <= 0L) {
+                            onShowMessage("Koi hisaab baaki nahi hai")
                             return@OutlinedButton
                         }
+                        if (isOverSettlement) {
+                            onShowMessage("Baaki ${DebtSimplifier.formatRupees(owedBalance)} se zyada settle nahi kar sakte")
+                            return@OutlinedButton
+                        }
+                        // If the current user IS the recipient confirming cash received directly, or recording for a placeholder recipient, mark VERIFIED; otherwise PENDING_VERIFICATION
+                        val cashStatus = if (toMember.id == currentUserId || toMember.isPlaceholder) "VERIFIED" else "PENDING_VERIFICATION"
+                        val cashRef = if (toMember.isPlaceholder) "PLACEHOLDER_CASH/${System.currentTimeMillis() % 1000000}" else null
                         val recorded = onRecordSettlement(
                             currentGroup.id,
                             fromMember.id,
@@ -1537,12 +1753,12 @@ fun SettleUpScreen(
                             numericAmount,
                             "CASH",
                             note,
-                            null,
-                            "VERIFIED"
+                            cashRef,
+                            cashStatus
                         )
                         onSettlementRecorded(recorded)
                     },
-                    enabled = isDistinctTransfer && numericAmountDouble >= 1.0,
+                    enabled = isValidSettleAmount,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -1550,14 +1766,28 @@ fun SettleUpScreen(
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
-                    Icon(imageVector = Icons.Default.CheckCircleOutline, contentDescription = "Mark Cash Received")
+                    Icon(imageVector = Icons.Default.CheckCircleOutline, contentDescription = "Confirm Cash Received")
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = strings.tr(
-                            en = "Mark Cash Received (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})",
-                            hinglish = "Cash Mil Gaya Mark Karein (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})",
-                            hi = "नकद प्राप्त हुआ दर्ज करें (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})"
-                        ),
+                        text = if (toMember.id == currentUserId) {
+                            strings.tr(
+                                en = "Confirm Cash Received (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})",
+                                hinglish = "Confirm Cash Received (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})",
+                                hi = "नकद प्राप्ति की पुष्टि करें (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})"
+                            )
+                        } else if (toMember.isPlaceholder) {
+                            strings.tr(
+                                en = "Record Cash (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)}) · Recorded (Placeholder)",
+                                hinglish = "Cash Record (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)}) · Recorded (Placeholder)",
+                                hi = "नकद दर्ज करें (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)}) · Recorded (Placeholder)"
+                            )
+                        } else {
+                            strings.tr(
+                                en = "Record Cash Payment (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})",
+                                hinglish = "Cash Payment Record Karein (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})",
+                                hi = "नकद भुगतान दर्ज करें (${DebtSimplifier.formatRupeesDecimal(numericAmountDouble)})"
+                            )
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         softWrap = false
@@ -1567,12 +1797,13 @@ fun SettleUpScreen(
         }
     }
 
-    // 2-Step UPI Verification Dialog (Mandatory 12-Digit UTR + Exact Actual Amount Transferred)
+    // 2-Step UPI Verification Dialog (Mandatory 12-Digit UTR + Exact Actual Amount Transferred <= owedBalance)
     if (showUpiVerificationDialog) {
         val verifiedAmtDouble = verifiedActualAmountInput.trim().toDoubleOrNull() ?: 0.0
         val verifiedAmtLong = kotlin.math.round(verifiedAmtDouble).toLong().coerceAtLeast(if (verifiedAmtDouble >= 1.0) 1L else 0L)
+        val isVerifiedOverOwed = owedBalance > 0L && verifiedAmtDouble > owedBalance.toDouble() + 0.005
         val isValid12DigitUtr = utr12DigitInput.length == 12 && utr12DigitInput.all { it.isDigit() }
-        val canSubmitUpiVerification = isValid12DigitUtr && verifiedAmtDouble >= 1.0
+        val canSubmitUpiVerification = isValid12DigitUtr && verifiedAmtDouble >= 1.0 && !isVerifiedOverOwed && owedBalance > 0L
 
         AlertDialog(
             onDismissRequest = { showUpiVerificationDialog = false },
@@ -1589,9 +1820,9 @@ fun SettleUpScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = strings.tr(
-                            en = "To prevent fake or partial settlement claims, enter the exact amount you transferred to ${toMember.name} (${toMember.upiId}) and the 12-digit UPI UTR / Transaction Reference Number.",
-                            hinglish = "Galat ya adhure settlement se bachne ke liye, ${toMember.name} (${toMember.upiId}) ko bheja gaya exact amount aur 12-digit UPI UTR / Reference Number daalein.",
-                            hi = "गलत या अधूरे भुगतान दावों को रोकने के लिए, ${toMember.name} (${toMember.upiId}) को भेजी गई सटीक राशि और 12-अंकीय यूपीआई UTR नंबर दर्ज करें।"
+                            en = "To prevent fake or partial settlement claims, enter the exact amount you transferred to ${toMember.name} (UPI Ready ✓) and the 12-digit UPI UTR / Transaction Reference Number.",
+                            hinglish = "Galat ya adhure settlement se bachne ke liye, ${toMember.name} (UPI Ready ✓) ko bheja gaya exact amount aur 12-digit UPI UTR / Reference Number daalein.",
+                            hi = "गलत या अधूरे भुगतान दावों को रोकने के लिए, ${toMember.name} (UPI Ready ✓) को भेजी गई सटीक राशि और 12-अंकीय यूपीआई UTR नंबर दर्ज करें।"
                         ),
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -1604,12 +1835,13 @@ fun SettleUpScreen(
                                 verifiedActualAmountInput = filtered.take(10)
                             }
                         },
+                        isError = isVerifiedOverOwed,
                         label = {
                             Text(
                                 strings.tr(
-                                    en = "Exact Actual Amount Transferred (₹)",
-                                    hinglish = "Asli Transferred Amount (₹)",
-                                    hi = "भेजी गई सटीक वास्तविक राशि (₹)"
+                                    en = "Exact Actual Amount Transferred (Max ${DebtSimplifier.formatRupees(owedBalance)})",
+                                    hinglish = "Asli Transferred Amount (Max ${DebtSimplifier.formatRupees(owedBalance)})",
+                                    hi = "भेजी गई सटीक राशि (अधिकतम ${DebtSimplifier.formatRupees(owedBalance)})"
                                 )
                             )
                         },
@@ -1620,6 +1852,14 @@ fun SettleUpScreen(
                             .testTag("upi_verify_actual_amount_input"),
                         shape = RoundedCornerShape(8.dp)
                     )
+
+                    if (isVerifiedOverOwed) {
+                        Text(
+                            text = "Baaki ${DebtSimplifier.formatRupees(owedBalance)} se zyada settle nahi kar sakte",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = HisaabColors.error
+                        )
+                    }
 
                     OutlinedTextField(
                         value = utr12DigitInput,
@@ -1809,7 +2049,7 @@ fun SettleUpScreen(
                         ) {
                             Text(
                                 text = if (m.hasValidUpi) {
-                                    "${m.name} (${m.upiId})"
+                                    "${m.name} (UPI Ready ✓)"
                                 } else {
                                     "${m.name} (${strings.tr("Cash only", "Sirf Cash", "केवल नकद")})"
                                 },
@@ -1832,7 +2072,7 @@ fun SettleUpScreen(
 }
 
 /**
- * Screen 14: Payment Receipt (Settled Confirmation or Pending Recipient Verification)
+ * Screen 14: Payment Receipt (Right-Aligned Rows + UPI Ready ✓ Privacy + Placeholder Badge)
  */
 @Composable
 fun PaymentReceiptScreen(
@@ -1843,6 +2083,7 @@ fun PaymentReceiptScreen(
     val strings = LocalHisaabStrings.current
     val isPending = settlement.isPendingVerification
     val isDisputed = settlement.isDisputed
+    val isPlaceholderCash = settlement.isPlaceholderInstantSettlement
 
     Column(
         modifier = Modifier
@@ -1908,11 +2149,16 @@ fun PaymentReceiptScreen(
 
                 Text(
                     text = when {
-                        isDisputed -> strings.tr("UPI Payment Disputed", "UPI Payment Disputed", "यूपीआई भुगतान विवादित")
-                        isPending -> strings.tr("UPI Submitted (${settlement.method})", "UPI Submitted (${settlement.method})", "यूपीआई जमा किया गया (${settlement.method})")
-                        else -> strings.tr("Settled via ${settlement.method}", "${settlement.method} se Settled", "${settlement.method} द्वारा चुकाया गया")
+                        isDisputed -> strings.tr("Payment Disputed", "Payment Disputed", "भुगतान विवादित")
+                        isPending && settlement.method.equals("CASH", ignoreCase = true) ->
+                            strings.tr("Cash Recorded (Pending Confirmation)", "Cash Recorded (Pending Confirmation)", "नकद दर्ज (पुष्टि बाकी)")
+                        isPending ->
+                            strings.tr("UPI Submitted (${settlement.method})", "UPI Submitted (${settlement.method})", "यूपीआई जमा किया गया (${settlement.method})")
+                        else ->
+                            strings.tr("Settled via ${settlement.method}", "${settlement.method} se Settled", "${settlement.method} द्वारा चुकाया गया")
                     },
                     style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
                     color = when {
                         isDisputed -> HisaabColors.error
                         isPending -> HisaabColors.warning
@@ -1941,8 +2187,14 @@ fun PaymentReceiptScreen(
                     Text(
                         text = when {
                             isDisputed -> strings.tr("Disputed · Wrong Amount", "Disputed · Galat Amount", "विवादित · गलत राशि")
-                            isPending -> strings.tr("Pending Recipient Verification", "Pending Recipient Verification", "प्राप्तकर्ता सत्यापन बाकी")
-                            else -> strings.tr("Settled · Balance Updated", "Settled · Hisaab Updated", "चुकाया गया · हिसाब अपडेट हुआ")
+                            isPending && settlement.method.equals("CASH", ignoreCase = true) ->
+                                strings.tr("Pending 'Confirm Cash Received'", "Pending 'Confirm Cash Received'", "नकद प्राप्ति पुष्टि बाकी")
+                            isPending ->
+                                strings.tr("Pending Recipient Verification", "Pending Recipient Verification", "प्राप्तकर्ता सत्यापन बाकी")
+                            isPlaceholderCash ->
+                                strings.tr("Recorded (Placeholder)", "Recorded (Placeholder)", "दर्ज किया गया (प्लेसहोल्डर)")
+                            else ->
+                                strings.tr("Settled · Balance Updated", "Settled · Hisaab Updated", "चुकाया गया · हिसाब अपडेट हुआ")
                         },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = when {
@@ -1960,7 +2212,7 @@ fun PaymentReceiptScreen(
                 ReceiptRow(label = strings.tr("Paid By", "Kisne Diya", "भुगतानकर्ता"), value = settlement.fromMemberName)
                 ReceiptRow(
                     label = strings.tr("Paid To", "Kisko Mila", "प्राप्तकर्ता"),
-                    value = if (settlement.toUpiId.isNotBlank()) "${settlement.toMemberName} (${settlement.toUpiId})" else settlement.toMemberName
+                    value = if (settlement.toUpiId.isNotBlank()) "${settlement.toMemberName} (UPI Ready ✓)" else settlement.toMemberName
                 )
                 ReceiptRow(label = strings.tr("Group", "Group", "समूह"), value = settlement.groupName)
                 ReceiptRow(
@@ -1979,7 +2231,7 @@ fun PaymentReceiptScreen(
             Button(
                 onClick = {
                     val statusTag = if (isPending) " (Pending Verification)" else ""
-                    val receiptText = "Hisaab Receipt$statusTag: Paid ${DebtSimplifier.formatRupees(settlement.amount)} to ${settlement.toMemberName} in ${settlement.groupName}. UTR: ${settlement.cleanUtr.ifBlank { settlement.upiTxId }}"
+                    val receiptText = "Hisaab Receipt$statusTag: Paid ${DebtSimplifier.formatRupees(settlement.amount)} to ${settlement.toMemberName} in ${settlement.groupName}. Ref: ${settlement.cleanUtr.ifBlank { settlement.upiTxId }}"
                     val sendIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, receiptText)
@@ -2047,6 +2299,10 @@ private fun ReceiptRow(
         )
         Text(
             text = value,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp),
+            textAlign = TextAlign.End,
             style = if (isMono) {
                 MaterialTheme.typography.bodySmall.copy(
                     fontFamily = FiraCodeFontFamily,
@@ -2061,11 +2317,12 @@ private fun ReceiptRow(
 }
 
 /**
- * Screen 19: Group Settings & Members
+ * Screen 19: Group Settings & Members (All-Member PDF Statement Download + Admin-Only History/Group Deletion)
  */
 @Composable
 fun GroupSettingsScreen(
     group: HisaabGroup,
+    currentUserId: String = "",
     myNetBalance: Long,
     exportCsvText: String,
     onBack: () -> Unit,
@@ -2073,7 +2330,10 @@ fun GroupSettingsScreen(
     onOpenAddMembers: () -> Unit,
     onRemoveMember: (String) -> Unit,
     onSettleAllAndArchive: () -> Unit,
-    onLeaveGroup: () -> Unit
+    onLeaveGroup: () -> Unit,
+    onDownloadGroupPdf: () -> Unit = {},
+    onClearGroupHistoryAdmin: () -> Unit = {},
+    onDeleteGroupAdmin: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalHisaabStrings.current
@@ -2081,8 +2341,12 @@ fun GroupSettingsScreen(
     var selectedIcon by remember(group.iconName) { mutableStateOf(group.iconName) }
     var simplifyDebts by remember(group.simplifyDebts) { mutableStateOf(group.simplifyDebts) }
 
+    var showConfirmClearHistoryDialog by remember { mutableStateOf(false) }
+    var showConfirmDeleteGroupDialog by remember { mutableStateOf(false) }
+
     val icons = listOf("flight_takeoff", "home", "local_cafe", "celebration", "directions_car")
     val members = group.parsedMembers()
+    val isGroupAdmin = group.ownerId.isBlank() || group.ownerId == currentUserId
 
     Column(
         modifier = Modifier
@@ -2259,8 +2523,10 @@ fun GroupSettingsScreen(
                                                 hinglish = "Placeholder • Auto-links $phoneDisplay",
                                                 hi = "प्लेसहोल्डर • $phoneDisplay से स्वतः जुड़ेगा"
                                             )
+                                        } else if (member.hasValidUpi) {
+                                            "${member.role} • UPI Ready ✓"
                                         } else {
-                                            "${member.role} • ${member.upiId.ifBlank { phoneDisplay }}"
+                                            "${member.role} • $phoneDisplay"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (member.isPlaceholder) HisaabColors.warning
@@ -2276,7 +2542,7 @@ fun GroupSettingsScreen(
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = member.role,
+                                    text = if (member.id == group.ownerId || member.role.equals("Admin", ignoreCase = true)) "Admin" else member.role,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -2288,25 +2554,55 @@ fun GroupSettingsScreen(
                 }
             }
 
+            // PDF Statement & Export Actions (Available to ALL group members anytime)
             HisaabCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = strings.tr("EXPORT & GROUP ACTIONS", "EXPORT & GROUP ACTIONS", "निर्यात और समूह कार्रवाइयां"),
+                        text = strings.tr(
+                            en = "PDF STATEMENT & GROUP ACTIONS (ALL MEMBERS)",
+                            hinglish = "PDF STATEMENT & GROUP ACTIONS (SABHI MEMBERS)",
+                            hi = "पीडीएफ विवरण और समूह कार्रवाइयां (सभी सदस्य)"
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    Button(
+                        onClick = onDownloadGroupPdf,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("download_group_pdf_statement_button"),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondary,
+                            contentColor = MaterialTheme.colorScheme.onSecondary
+                        )
+                    ) {
+                        Icon(imageVector = Icons.Default.PictureAsPdf, contentDescription = "Download PDF")
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.tr(
+                                en = "Download Group PDF Statement",
+                                hinglish = "Download Group PDF Statement",
+                                hi = "समूह पीडीएफ विवरण डाउनलोड करें"
+                            ),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
 
                     OutlinedButton(
                         onClick = {
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Hisaab Export - ${group.name}")
+                                putExtra(Intent.EXTRA_SUBJECT, "Hisaab Summary - ${group.name}")
                                 putExtra(Intent.EXTRA_TEXT, exportCsvText)
                             }
-                            context.startActivity(Intent.createChooser(sendIntent, "Export Group Hisaab"))
+                            context.startActivity(Intent.createChooser(sendIntent, "Share Clean WhatsApp Summary"))
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2314,10 +2610,14 @@ fun GroupSettingsScreen(
                             .testTag("export_group_hisaab_button"),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.Download, contentDescription = "Export")
+                        Icon(imageVector = Icons.Default.Share, contentDescription = "Share Summary")
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = strings.tr("Export Hisaab (PDF / CSV)", "Hisaab Export Karein (PDF / CSV)", "हिसाब निर्यात करें (PDF / CSV)"),
+                            text = strings.tr(
+                                en = "Share Clean WhatsApp Summary",
+                                hinglish = "Clean WhatsApp Summary Share Karein",
+                                hi = "व्हाट्सएप सारांश साझा करें"
+                            ),
                             maxLines = 1,
                             softWrap = false
                         )
@@ -2380,6 +2680,180 @@ fun GroupSettingsScreen(
                     )
                 }
             }
+
+            // Admin-Only History / Group Deletion Card
+            HisaabCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = strings.tr(
+                            en = "ADMIN-ONLY HISTORY & GROUP DELETION",
+                            hinglish = "ADMIN-ONLY HISTORY & GROUP DELETION",
+                            hi = "केवल एडमिन: इतिहास और समूह हटाना"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (isGroupAdmin) {
+                        OutlinedButton(
+                            onClick = { showConfirmClearHistoryDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("admin_clear_group_history_button"),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, HisaabColors.error)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteSweep,
+                                contentDescription = "Clear History",
+                                tint = HisaabColors.error
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.tr(
+                                    en = "Clear Group History (Admin Only)",
+                                    hinglish = "Group History Clear Karein (Admin Only)",
+                                    hi = "समूह इतिहास साफ़ करें (केवल एडमिन)"
+                                ),
+                                color = HisaabColors.error,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+
+                        Button(
+                            onClick = { showConfirmDeleteGroupDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("admin_delete_group_button"),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = HisaabColors.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteForever,
+                                contentDescription = "Delete Group"
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.tr(
+                                    en = "Delete Group Permanently (Admin Only)",
+                                    hinglish = "Group Permanently Delete Karein (Admin Only)",
+                                    hi = "समूह स्थायी रूप से हटाएं (केवल एडमिन)"
+                                ),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(HisaabColors.surfaceContainerLow)
+                                .padding(12.dp)
+                                .testTag("non_admin_delete_restricted_banner")
+                        ) {
+                            Text(
+                                text = strings.tr(
+                                    en = "Only the Group Admin can clear group history or delete this group. All group members can view and download PDF statements anytime.",
+                                    hinglish = "Sirf Group Admin hi group history clear ya group delete kar sakte hain. Sabhi members kisi bhi samay PDF statement download kar sakte hain.",
+                                    hi = "केवल समूह एडमिन ही समूह का इतिहास साफ़ कर सकते हैं या समूह हटा सकते हैं। सभी सदस्य किसी भी समय पीडीएफ विवरण डाउनलोड कर सकते हैं।"
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    if (showConfirmClearHistoryDialog && isGroupAdmin) {
+        AlertDialog(
+            onDismissRequest = { showConfirmClearHistoryDialog = false },
+            title = {
+                Text(
+                    strings.tr(
+                        en = "Clear Group History?",
+                        hinglish = "Group History Clear Karein?",
+                        hi = "समूह इतिहास साफ़ करें?"
+                    )
+                )
+            },
+            text = {
+                Text(
+                    strings.tr(
+                        en = "This will permanently remove all expenses and settlements in '${group.name}'. You can download the PDF statement first before clearing.",
+                        hinglish = "Isse '${group.name}' ke saare expenses aur settlements hat jayenge. Clear karne se pehle aap PDF statement download kar sakte hain.",
+                        hi = "इससे '${group.name}' के सभी खर्च और निपटान हट जाएंगे। साफ़ करने से पहले आप पीडीएफ विवरण डाउनलोड कर सकते हैं।"
+                    )
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showConfirmClearHistoryDialog = false
+                        onClearGroupHistoryAdmin()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = HisaabColors.error)
+                ) {
+                    Text(strings.tr("Clear History", "History Clear Karein", "इतिहास साफ़ करें"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmClearHistoryDialog = false }) {
+                    Text(strings.tr("Cancel", "Cancel", "रद्द करें"))
+                }
+            }
+        )
+    }
+
+    if (showConfirmDeleteGroupDialog && isGroupAdmin) {
+        AlertDialog(
+            onDismissRequest = { showConfirmDeleteGroupDialog = false },
+            title = {
+                Text(
+                    strings.tr(
+                        en = "Delete Group Permanently?",
+                        hinglish = "Group Permanently Delete Karein?",
+                        hi = "समूह स्थायी रूप से हटाएं?"
+                    )
+                )
+            },
+            text = {
+                Text(
+                    strings.tr(
+                        en = "Are you sure you want to permanently delete '${group.name}'? Only the Group Admin can perform this action.",
+                        hinglish = "Kya aap '${group.name}' ko hamesha ke liye delete karna chahte hain? Yeh sirf Group Admin kar sakte hain.",
+                        hi = "क्या आप '${group.name}' को स्थायी रूप से हटाना चाहते हैं? यह केवल समूह एडमिन कर सकते हैं।"
+                    )
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showConfirmDeleteGroupDialog = false
+                        onDeleteGroupAdmin()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = HisaabColors.error)
+                ) {
+                    Text(strings.tr("Delete Group", "Group Delete Karein", "समूह हटाएं"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmDeleteGroupDialog = false }) {
+                    Text(strings.tr("Cancel", "Cancel", "रद्द करें"))
+                }
+            }
+        )
     }
 }

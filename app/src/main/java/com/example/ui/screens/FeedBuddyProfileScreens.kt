@@ -43,9 +43,13 @@ import kotlinx.coroutines.launch
 fun ActivityFeedScreen(
     activities: List<HisaabActivity>,
     groups: List<HisaabGroup>,
+    currentUserId: String = "",
+    settlements: List<HisaabSettlement> = emptyList(),
     onOpenGroup: (String) -> Unit,
     onOpenExpenseDetail: (groupId: String, expenseId: String) -> Unit,
-    onOpenSettlementReceipt: (String) -> Unit
+    onOpenSettlementReceipt: (String) -> Unit,
+    onApproveSettlement: (String) -> Unit = {},
+    onDisputeSettlement: (String) -> Unit = {}
 ) {
     val strings = LocalHisaabStrings.current
     var selectedGroupId by remember { mutableStateOf("ALL") }
@@ -53,6 +57,13 @@ fun ActivityFeedScreen(
     val filteredActivities = remember(activities, selectedGroupId) {
         if (selectedGroupId == "ALL") activities
         else activities.filter { it.groupId == selectedGroupId }
+    }
+
+    val pendingSettlements = remember(settlements, selectedGroupId) {
+        settlements.filter { s ->
+            (s.isPendingVerification || s.isDisputed) &&
+                (selectedGroupId == "ALL" || s.groupId == selectedGroupId)
+        }
     }
 
     Column(
@@ -90,7 +101,7 @@ fun ActivityFeedScreen(
             }
         }
 
-        if (filteredActivities.isEmpty()) {
+        if (filteredActivities.isEmpty() && pendingSettlements.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -109,6 +120,15 @@ fun ActivityFeedScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                items(pendingSettlements, key = { "act_pending_${it.id}" }) { pending ->
+                    PendingPaymentVerificationCard(
+                        settlement = pending,
+                        currentUserId = currentUserId,
+                        onApproveSettlement = onApproveSettlement,
+                        onDisputeSettlement = onDisputeSettlement
+                    )
+                }
+
                 items(filteredActivities, key = { it.id }) { act ->
                     val isDeleted = act.type == "EXPENSE_DELETED"
                     val isSettlement = act.type == "SETTLEMENT" || act.type == "SETTLED_UPI"
@@ -283,10 +303,13 @@ private fun FilterChipPill(
 @Composable
 fun NotificationsScreen(
     notifications: List<HisaabNotification>,
+    currentUserId: String = "",
     onBack: () -> Unit,
     onMarkAllRead: () -> Unit,
+    onDeleteNotification: (String) -> Unit = {},
     onOpenGroup: (String) -> Unit
 ) {
+    val strings = LocalHisaabStrings.current
     val unreadList = remember(notifications) { notifications.filter { it.isUnread } }
     val earlierList = remember(notifications) { notifications.filter { !it.isUnread } }
 
@@ -298,8 +321,8 @@ fun NotificationsScreen(
             .navigationBarsPadding()
     ) {
         HisaabTopBar(
-            title = "Notifications",
-            subtitle = "${unreadList.size} unread updates",
+            title = strings.tr("Notifications", "Notifications", "सूचनाएं"),
+            subtitle = "${unreadList.size} ${strings.tr("unread updates", "unread updates", "नई सूचनाएं")}",
             onBackClick = onBack,
             trailingContent = {
                 TextButton(
@@ -307,7 +330,7 @@ fun NotificationsScreen(
                     modifier = Modifier.testTag("mark_all_read_button")
                 ) {
                     Text(
-                        text = "Mark all read",
+                        text = strings.tr("Mark all read", "Sab read karein", "सभी पढ़ा हुआ करें"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -325,7 +348,11 @@ fun NotificationsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No notifications yet. Payment reminders and updates will appear here.",
+                    text = strings.tr(
+                        en = "No notifications yet. Payment reminders and updates will appear here.",
+                        hinglish = "Abhi koi notification nahi hai. Payment reminders aur updates yahan dikhenge.",
+                        hi = "अभी तक कोई सूचना नहीं है। भुगतान अनुस्मारक और अपडेट यहां दिखेंगे।"
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -345,8 +372,13 @@ fun NotificationsScreen(
                         )
                     }
                     items(unreadList, key = { it.id }) { notif ->
+                        val canDeleteOwn = currentUserId.isBlank() ||
+                            notif.ownerId == currentUserId ||
+                            notif.targetUserId == currentUserId
                         NotificationItemCard(
                             notification = notif,
+                            canDelete = canDeleteOwn,
+                            onDelete = { onDeleteNotification(notif.id) },
                             onClick = {
                                 if (notif.groupId.isNotBlank()) onOpenGroup(notif.groupId)
                             }
@@ -364,8 +396,13 @@ fun NotificationsScreen(
                         )
                     }
                     items(earlierList, key = { it.id }) { notif ->
+                        val canDeleteOwn = currentUserId.isBlank() ||
+                            notif.ownerId == currentUserId ||
+                            notif.targetUserId == currentUserId
                         NotificationItemCard(
                             notification = notif,
+                            canDelete = canDeleteOwn,
+                            onDelete = { onDeleteNotification(notif.id) },
                             onClick = {
                                 if (notif.groupId.isNotBlank()) onOpenGroup(notif.groupId)
                             }
@@ -380,6 +417,8 @@ fun NotificationsScreen(
 @Composable
 private fun NotificationItemCard(
     notification: HisaabNotification,
+    canDelete: Boolean,
+    onDelete: () -> Unit,
     onClick: () -> Unit
 ) {
     HisaabCard(
@@ -457,6 +496,22 @@ private fun NotificationItemCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            if (canDelete) {
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .testTag("delete_notification_${notification.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = "Delete notification",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
@@ -861,11 +916,15 @@ fun BuddyAiChatScreen(
  * - Zero fake demo data reset buttons.
  * - Permanent Delete Account wiping Firestore user data + Firebase Auth account.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileAndSettingsScreen(
     profile: UserProfile,
     themeMode: String,
     exportCsvText: String,
+    groups: List<HisaabGroup> = emptyList(),
+    expenses: List<HisaabExpense> = emptyList(),
+    settlements: List<HisaabSettlement> = emptyList(),
     onSetThemeMode: (String) -> Unit,
     onUpdateProfile: (
         name: String,
@@ -875,6 +934,10 @@ fun ProfileAndSettingsScreen(
         pushNotifications: Boolean,
         whatsappReminders: Boolean
     ) -> Unit,
+    onDownloadBrandedPdfToDevice: (groupId: String?) -> Unit = {},
+    onExportBrandedPdf: (groupId: String?) -> Unit = {},
+    onShareCleanSummary: (groupId: String?) -> Unit = {},
+    onSendTestNotification: () -> Unit = {},
     onDeleteAccountPermanently: () -> Unit,
     onLogout: () -> Unit,
     onShowMessage: (String) -> Unit
@@ -887,6 +950,11 @@ fun ProfileAndSettingsScreen(
     var showEditModal by remember { mutableStateOf(false) }
     var showPrivacyModal by remember { mutableStateOf(false) }
     var showDeleteAccountModal by remember { mutableStateOf(false) }
+    var showExportChooserModal by remember { mutableStateOf(false) }
+    var selectedExportScopeGroupId by remember(groups) {
+        mutableStateOf<String?>(groups.firstOrNull()?.id)
+    } // non-null = Single Group mode; null = All-Time Complete History
+    var showGroupDropdownMenu by remember { mutableStateOf(false) }
 
     var editName by remember(profile.name) { mutableStateOf(profile.name) }
     var editPhone by remember(profile.phone) { mutableStateOf(profile.phone) }
@@ -1177,6 +1245,31 @@ fun ProfileAndSettingsScreen(
                             }
                         )
                     }
+
+                    OutlinedButton(
+                        onClick = onSendTestNotification,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .testTag("send_test_notification_button"),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.NotificationsActive,
+                            contentDescription = "Test notification",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.tr(
+                                en = "Send Test Notification",
+                                hinglish = "Test Notification Bhejein",
+                                hi = "टेस्ट नोटिफिकेशन भेजें"
+                            ),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
 
@@ -1202,12 +1295,10 @@ fun ProfileAndSettingsScreen(
 
                     OutlinedButton(
                         onClick = {
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Hisaab All Groups Export")
-                                putExtra(Intent.EXTRA_TEXT, exportCsvText)
+                            if (selectedExportScopeGroupId == null && groups.isNotEmpty()) {
+                                selectedExportScopeGroupId = groups.first().id
                             }
-                            context.startActivity(Intent.createChooser(sendIntent, "Export group data (CSV / PDF)"))
+                            showExportChooserModal = true
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1215,12 +1306,17 @@ fun ProfileAndSettingsScreen(
                             .testTag("export_all_data_button"),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.Download, contentDescription = "Export")
+                        Icon(imageVector = Icons.Default.PictureAsPdf, contentDescription = "Export")
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Export group data (CSV / PDF)",
+                            text = strings.tr(
+                                en = "Export Group / All-Time Statement (PDF / Summary)",
+                                hinglish = "Export Group / All-Time Statement (PDF / Summary)",
+                                hi = "ग्रुप / कुल हिसाब स्टेटमेंट डाउनलोड करें (PDF)"
+                            ),
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1383,5 +1479,451 @@ fun ProfileAndSettingsScreen(
                 }
             }
         )
+    }
+
+    // Stitch Export Hisaab Statement ModalBottomSheet
+    if (showExportChooserModal) {
+        val selectedSingleGroup = groups.find { it.id == selectedExportScopeGroupId } ?: groups.firstOrNull()
+        val isAllTimeSelected = selectedExportScopeGroupId == null || selectedSingleGroup == null
+        val scopedExpenses = remember(expenses, selectedExportScopeGroupId, selectedSingleGroup, isAllTimeSelected) {
+            if (isAllTimeSelected) expenses
+            else expenses.filter { it.groupId == selectedSingleGroup?.id }
+        }
+        val scopedTotalSpend = remember(scopedExpenses) {
+            scopedExpenses.sumOf { it.amount }
+        }
+        val currentUid = firebaseUser?.uid ?: profile.id
+        val (scopedReceivables, scopedPayables) = remember(scopedExpenses, settlements, currentUid, selectedSingleGroup, isAllTimeSelected) {
+            var milna = 0L
+            var dena = 0L
+            scopedExpenses.forEach { exp ->
+                if (!exp.isSoloPersonalExpense) {
+                    if (exp.paidById == currentUid) {
+                        val othersOwe = exp.splits.filter { it.memberId != currentUid }.sumOf { it.amount }
+                        milna += othersOwe
+                    } else {
+                        val mySplit = exp.splits.find { it.memberId == currentUid }?.amount ?: 0L
+                        dena += mySplit
+                    }
+                }
+            }
+            milna to dena
+        }
+
+        ModalBottomSheet(
+            onDismissRequest = { showExportChooserModal = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Sheet Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.tr(
+                            en = "Export Hisaab Statement",
+                            hinglish = "Export Hisaab Statement",
+                            hi = "हिसाब स्टेटमेंट एक्सपोर्ट करें"
+                        ),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    IconButton(
+                        onClick = { showExportChooserModal = false },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Segmented Scope Selector Toggle: Single Group vs All-Time Complete History
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(HisaabColors.surfaceContainerLow)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val singleGroupLabel = if (selectedSingleGroup != null) {
+                            strings.tr(
+                                en = "Single Group (${selectedSingleGroup.name} ▼)",
+                                hinglish = "Single Group (${selectedSingleGroup.name} ▼)",
+                                hi = "एक ग्रुप (${selectedSingleGroup.name} ▼)"
+                            )
+                        } else {
+                            strings.tr("Single Group", "Single Group", "एक ग्रुप")
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (!isAllTimeSelected) MaterialTheme.colorScheme.primary
+                                    else androidx.compose.ui.graphics.Color.Transparent
+                                )
+                                .clickable(enabled = groups.isNotEmpty()) {
+                                    if (isAllTimeSelected) {
+                                        selectedExportScopeGroupId = groups.firstOrNull()?.id
+                                    } else if (groups.size > 1) {
+                                        showGroupDropdownMenu = true
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 9.dp)
+                                .testTag("export_scope_single_group"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = singleGroupLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (!isAllTimeSelected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (isAllTimeSelected) MaterialTheme.colorScheme.primary
+                                    else androidx.compose.ui.graphics.Color.Transparent
+                                )
+                                .clickable {
+                                    selectedExportScopeGroupId = null
+                                }
+                                .padding(horizontal = 8.dp, vertical = 9.dp)
+                                .testTag("export_scope_all_time"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = strings.tr(
+                                    en = "All-Time Complete History",
+                                    hinglish = "All-Time Complete History",
+                                    hi = "सभी ग्रुप्स का कुल इतिहास"
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (isAllTimeSelected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showGroupDropdownMenu,
+                        onDismissRequest = { showGroupDropdownMenu = false }
+                    ) {
+                        groups.forEach { grp ->
+                            DropdownMenuItem(
+                                text = { Text("${grp.name} (${grp.members.size} members)") },
+                                onClick = {
+                                    selectedExportScopeGroupId = grp.id
+                                    showGroupDropdownMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Mini Preview Card of Branded PDF Ledger Statement
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(HisaabColors.surfaceContainerLow)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Text(
+                                text = "HISAAB STATEMENT",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        val previewBadgeName = if (isAllTimeSelected) {
+                            "ALL-TIME (${groups.size} GROUPS) · PDF"
+                        } else {
+                            "${selectedSingleGroup?.name?.uppercase() ?: "GROUP"} · PDF"
+                        }
+                        Text(
+                            text = previewBadgeName,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FiraCodeFontFamily,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+
+                    // 3-Column Metrics Row: Total Spend | Receivables | Payables
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
+                                .padding(8.dp)
+                        ) {
+                            Text(
+                                text = strings.tr("Total spend", "Total spend", "कुल खर्च"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = formatRupees(scopedTotalSpend),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FiraCodeFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(HisaabColors.successContainer)
+                                .padding(8.dp)
+                        ) {
+                            Text(
+                                text = strings.tr("Receivables", "Milna Hai", "मिलना है"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HisaabColors.success,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "+${formatRupees(scopedReceivables)}",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FiraCodeFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = HisaabColors.success,
+                                maxLines = 1
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(HisaabColors.errorContainer)
+                                .padding(8.dp)
+                        ) {
+                            Text(
+                                text = strings.tr("Payables", "Dena Hai", "देना है"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = HisaabColors.error,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "−${formatRupees(scopedPayables)}",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FiraCodeFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = HisaabColors.error,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    // Mini Ledger Rows Preview
+                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    val previewExpenses = scopedExpenses.take(2)
+                    if (previewExpenses.isEmpty()) {
+                        Text(
+                            text = strings.tr(
+                                en = "No expenses recorded in this scope yet",
+                                hinglish = "Is scope mein abhi koi kharch nahi hai",
+                                hi = "इस दायरे में अभी कोई खर्च नहीं है"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        previewExpenses.forEach { exp ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${exp.dateLabel} · ${exp.title} (${exp.paidByName})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = formatRupees(exp.amount),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = FiraCodeFontFamily,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3 Full-Width Action Buttons
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val targetGroupId = if (isAllTimeSelected) null else selectedSingleGroup?.id
+
+                    // 1) Primary Terracotta Button: Download PDF to Device (.pdf)
+                    Button(
+                        onClick = {
+                            showExportChooserModal = false
+                            onDownloadBrandedPdfToDevice(targetGroupId)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("export_download_pdf_device_button"),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = "Download PDF",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.tr(
+                                en = "Download PDF to Device (.pdf)",
+                                hinglish = "Download PDF to Device (.pdf)",
+                                hi = "डिवाइस में PDF डाउनलोड करें (.pdf)"
+                            ),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    // 2) Outlined Button: Share Branded PDF (.pdf)
+                    OutlinedButton(
+                        onClick = {
+                            showExportChooserModal = false
+                            onExportBrandedPdf(targetGroupId)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("export_format_pdf_button"),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PictureAsPdf,
+                            contentDescription = "Share PDF",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.tr(
+                                en = "Share Branded PDF (.pdf)",
+                                hinglish = "Share Branded PDF (.pdf)",
+                                hi = "ब्रांडेड PDF शेयर करें (.pdf)"
+                            ),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    // 3) Outlined Button: Share Clean WhatsApp Summary
+                    OutlinedButton(
+                        onClick = {
+                            showExportChooserModal = false
+                            onShareCleanSummary(targetGroupId)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("export_format_whatsapp_summary_button"),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Chat,
+                            contentDescription = "Share Summary",
+                            tint = HisaabColors.success,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = strings.tr(
+                                en = "Share Clean WhatsApp Summary",
+                                hinglish = "Share Clean WhatsApp Summary",
+                                hi = "साफ़ व्हाट्सएप सारांश शेयर करें"
+                            ),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
     }
 }

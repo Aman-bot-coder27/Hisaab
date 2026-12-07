@@ -160,10 +160,14 @@ data class HisaabGroup(
     val updatedAt: Long = System.currentTimeMillis(),
     val archived: Boolean = false
 ) {
+    val createdBy: String get() = ownerId
     val type: String get() = category
     val iconName: String get() = emoji
     val members: List<GroupMember> get() = parseMembersJson(membersJson)
     fun parsedMembers(): List<GroupMember> = parseMembersJson(membersJson)
+
+    fun isAdmin(userId: String): Boolean =
+        ownerId == userId || parsedMembers().any { it.id == userId && it.role.equals("Admin", ignoreCase = true) }
 
     /**
      * Always returns a clean 6-character uppercase alphanumeric invite code (e.g., `KOT482`).
@@ -203,7 +207,8 @@ data class ExpenseItem(
     val splitsJson: String = "{}",
     val commentsJson: String = "[]",
     val notes: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val editHistory: List<String> = emptyList()
 ) {
     val paidById: String get() = paidByMemberId
     val dateLabel: String
@@ -227,6 +232,15 @@ data class ExpenseItem(
     val comments: List<ExpenseComment>
         get() = parsedComments()
 
+    /**
+     * True when the expense has only 1 active split member (amount > 0) and that member is the payer.
+     */
+    val isSoloPersonalExpense: Boolean
+        get() {
+            val activeSplits = parsedSplits().filter { it.value > 0 }
+            return activeSplits.size == 1 && activeSplits.keys.first() == paidByMemberId
+        }
+
     fun parsedSplits(): Map<String, Int> = parseIntMapJson(splitsJson)
     fun parsedComments(): List<ExpenseComment> = parseCommentsJson(commentsJson)
 }
@@ -249,6 +263,7 @@ data class SettlementRecord(
     val method: String = "UPI", // "UPI" or "CASH"
     val referenceId: String = "",
     val status: String = "", // "VERIFIED", "PENDING_VERIFICATION", "DISPUTED"
+    val expenseId: String = "",
     val memberIds: List<String> = emptyList(),
     val settledAt: Long = System.currentTimeMillis()
 ) {
@@ -269,6 +284,10 @@ data class SettlementRecord(
 
     val isDisputed: Boolean
         get() = effectiveStatus == "DISPUTED"
+
+    val isPlaceholderInstantSettlement: Boolean
+        get() = referenceId.contains("PLACEHOLDER", ignoreCase = true) ||
+            toMemberId.startsWith("placeholder_")
 
     val cleanUtr: String
         get() = referenceId
@@ -344,8 +363,9 @@ typealias HisaabActivity = ActivityEvent
 data class AppNotification(
     val id: String = "",
     val ownerId: String = "",
+    val targetUserId: String = "",
     val senderId: String = "",
-    val type: String = "REMINDER", // "REMINDER", "EXPENSE", "SETTLEMENT", "INVITE"
+    val type: String = "REMINDER", // "REMINDER", "EXPENSE", "SETTLEMENT", "INVITE", "GROUP"
     val title: String = "",
     val body: String = "",
     val groupId: String = "",

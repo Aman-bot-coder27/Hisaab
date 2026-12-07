@@ -1,12 +1,19 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.foundation.background
@@ -50,7 +57,8 @@ sealed interface HisaabDestination {
         val groupId: String,
         val fromMemberId: String? = null,
         val toMemberId: String? = null,
-        val amount: Long? = null
+        val amount: Long? = null,
+        val expenseId: String = ""
     ) : HisaabDestination
     data class PaymentReceipt(val groupId: String) : HisaabDestination
     data class GroupSettings(val groupId: String) : HisaabDestination
@@ -72,6 +80,7 @@ class MainActivity : ComponentActivity() {
             Log.e("MainActivity", "Safe fallback: FirebaseApp.initializeApp or configureAppCheck failed", t)
         }
         enableEdgeToEdge()
+        HisaabPdfAndNotificationHelper.ensureNotificationChannel(this)
         extractDeepLinkInviteCode(intent)?.let { incomingDeepLinkCode.value = it }
 
         val repository = HisaabRepository(applicationContext)
@@ -129,6 +138,7 @@ fun HisaabAppRoot(
     hisaabViewModel: HisaabViewModel,
     buddyAiViewModel: BuddyAiViewModel
 ) {
+    val context = LocalContext.current
     val hasCompletedOnboarding by hisaabViewModel.hasCompletedOnboarding.collectAsStateWithLifecycle()
     val isLoggedIn by hisaabViewModel.isLoggedIn.collectAsStateWithLifecycle()
     val currentUserId by hisaabViewModel.currentUserId.collectAsStateWithLifecycle()
@@ -140,6 +150,7 @@ fun HisaabAppRoot(
     val settlements by hisaabViewModel.settlements.collectAsStateWithLifecycle()
     val activities by hisaabViewModel.activities.collectAsStateWithLifecycle()
     val notifications by hisaabViewModel.notifications.collectAsStateWithLifecycle()
+    val latestIncomingNotification by hisaabViewModel.latestIncomingNotification.collectAsStateWithLifecycle()
     val pendingUndoExpense by hisaabViewModel.pendingUndoExpense.collectAsStateWithLifecycle()
     val undoSecondsRemaining by hisaabViewModel.undoSecondsRemaining.collectAsStateWithLifecycle()
     val lastSettlementReceipt by hisaabViewModel.lastSettlementReceipt.collectAsStateWithLifecycle()
@@ -147,12 +158,44 @@ fun HisaabAppRoot(
     val themeMode by hisaabViewModel.themeMode.collectAsStateWithLifecycle()
     val pendingDeepLinkCode by hisaabViewModel.pendingDeepLinkInviteCode.collectAsStateWithLifecycle()
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    // Request Android 13+ POST_NOTIFICATIONS runtime permission on Home launch
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    // Trigger real Android system notification whenever a new unread notification arrives in Firestore
+    LaunchedEffect(latestIncomingNotification) {
+        val incoming = latestIncomingNotification
+        if (incoming != null && profile.pushNotifications) {
+            HisaabPdfAndNotificationHelper.showSystemNotification(
+                context = context,
+                title = incoming.title,
+                body = incoming.body,
+                notificationId = incoming.id.hashCode()
+            )
+            hisaabViewModel.clearLatestIncomingNotification()
+        }
+    }
+
     val buddyMessages by buddyAiViewModel.messages.collectAsStateWithLifecycle()
     val buddyIsGenerating by buddyAiViewModel.isGenerating.collectAsStateWithLifecycle()
     val buddyDeepThinking by buddyAiViewModel.deepThinkingEnabled.collectAsStateWithLifecycle()
     val buddyDailyCount by buddyAiViewModel.dailyQueryCount.collectAsStateWithLifecycle()
 
     var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Groups, 1 = Activity, 2 = Profile
+    var downloadedPdfBanner by remember { mutableStateOf<Pair<android.net.Uri, String>?>(null) }
 
     val navStack = remember {
         mutableStateListOf<HisaabDestination>(
@@ -313,6 +356,8 @@ fun HisaabAppRoot(
                                         ActivityFeedScreen(
                                             activities = activities,
                                             groups = visibleGroups,
+                                            currentUserId = currentUserId,
+                                            settlements = settlements,
                                             onOpenGroup = { groupId ->
                                                 navigateTo(HisaabDestination.GroupDetail(groupId))
                                             },
@@ -331,6 +376,12 @@ fun HisaabAppRoot(
                                                 if (grpId.isNotBlank()) {
                                                     navigateTo(HisaabDestination.PaymentReceipt(grpId))
                                                 }
+                                            },
+                                            onApproveSettlement = { settlementId ->
+                                                hisaabViewModel.verifyAndApproveSettlement(settlementId)
+                                            },
+                                            onDisputeSettlement = { settlementId ->
+                                                hisaabViewModel.disputeSettlement(settlementId)
                                             }
                                         )
                                     }
@@ -339,9 +390,60 @@ fun HisaabAppRoot(
                                             profile = profile,
                                             themeMode = themeMode,
                                             exportCsvText = hisaabViewModel.buildExportCsvText(),
+                                            groups = visibleGroups,
+                                            expenses = expenses,
+                                            settlements = settlements,
                                             onSetThemeMode = { hisaabViewModel.setThemeMode(it) },
                                             onUpdateProfile = { name, phone, upi, lang, push, wa ->
                                                 hisaabViewModel.updateProfile(name, phone, upi, lang, push, wa)
+                                            },
+                                            onDownloadBrandedPdfToDevice = { scopeGroupId ->
+                                                HisaabPdfAndNotificationHelper.downloadBrandedPdfToDownloads(
+                                                    context = context,
+                                                    profile = profile,
+                                                    groups = visibleGroups,
+                                                    expenses = expenses,
+                                                    settlements = settlements,
+                                                    targetGroupId = scopeGroupId,
+                                                    onSavedToDownloads = { uri, fileName ->
+                                                        downloadedPdfBanner = uri to fileName
+                                                    },
+                                                    onError = { err -> hisaabViewModel.showToast(err) }
+                                                )
+                                            },
+                                            onExportBrandedPdf = { scopeGroupId ->
+                                                HisaabPdfAndNotificationHelper.generateAndShareBrandedPdf(
+                                                    context = context,
+                                                    profile = profile,
+                                                    groups = visibleGroups,
+                                                    expenses = expenses,
+                                                    settlements = settlements,
+                                                    targetGroupId = scopeGroupId,
+                                                    onError = { err -> hisaabViewModel.showToast(err) }
+                                                )
+                                            },
+                                            onShareCleanSummary = { scopeGroupId ->
+                                                val summaryText = hisaabViewModel.buildCleanSummaryText(scopeGroupId)
+                                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_SUBJECT, "Hisaab Statement Summary")
+                                                    putExtra(Intent.EXTRA_TEXT, summaryText)
+                                                }
+                                                context.startActivity(Intent.createChooser(sendIntent, "Share Hisaab Summary"))
+                                            },
+                                            onSendTestNotification = {
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                                ) {
+                                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                }
+                                                HisaabPdfAndNotificationHelper.showSystemNotification(
+                                                    context = context,
+                                                    title = "Hisaab Live Ledger Alert",
+                                                    body = "System notifications are active for your Hisaab groups!",
+                                                    notificationId = (System.currentTimeMillis() % 100000).toInt()
+                                                )
+                                                hisaabViewModel.triggerTestNotification()
                                             },
                                             onDeleteAccountPermanently = {
                                                 hisaabViewModel.deleteAccountAndWipeData {
@@ -452,6 +554,9 @@ fun HisaabAppRoot(
                                 onDisputeSettlement = { settlementId ->
                                     hisaabViewModel.disputeSettlement(settlementId)
                                 },
+                                isExpenseSettled = { exp ->
+                                    hisaabViewModel.isExpenseSettled(exp)
+                                },
                                 onUndoDelete = {
                                     hisaabViewModel.undoDeleteExpense()
                                 }
@@ -499,6 +604,8 @@ fun HisaabAppRoot(
                                 groupName = group?.name ?: "Group",
                                 currentUserId = currentUserId,
                                 groupMembers = group?.members ?: emptyList(),
+                                isGroupAdmin = group?.isAdmin(currentUserId) == true,
+                                isSettled = hisaabViewModel.isExpenseSettled(expense),
                                 onBack = { popBack() },
                                 onEditExpense = {
                                     navigateTo(
@@ -518,7 +625,8 @@ fun HisaabAppRoot(
                                             groupId = expense.groupId,
                                             fromMemberId = fromId,
                                             toMemberId = toId,
-                                            amount = amt
+                                            amount = amt,
+                                            expenseId = expense.id
                                         )
                                     )
                                 },
@@ -540,12 +648,13 @@ fun HisaabAppRoot(
                                 initialFromMemberId = dest.fromMemberId,
                                 initialToMemberId = dest.toMemberId,
                                 initialAmount = dest.amount,
+                                initialExpenseId = dest.expenseId,
                                 computeDirectionalOwed = { gId, fromId, toId ->
                                     hisaabViewModel.computeDirectionalOwedAmount(gId, fromId, toId)
                                 },
                                 onBack = { popBack() },
                                 onRecordSettlement = { gId, fromId, toId, amt, method, note, upiRef, status ->
-                                    hisaabViewModel.recordSettlement(gId, fromId, toId, amt, method, note, upiRef, status)
+                                    hisaabViewModel.recordSettlement(gId, fromId, toId, amt, method, note, upiRef, status, dest.expenseId)
                                 },
                                 onSettlementRecorded = { recorded ->
                                     navStack.removeAt(navStack.lastIndex)
@@ -576,8 +685,9 @@ fun HisaabAppRoot(
                             val myNet = hisaabViewModel.computeMyNetInGroup(group.id)
                             GroupSettingsScreen(
                                 group = group,
+                                currentUserId = currentUserId,
                                 myNetBalance = myNet,
-                                exportCsvText = hisaabViewModel.buildExportCsvText(group.id),
+                                exportCsvText = hisaabViewModel.buildCleanSummaryText(group.id),
                                 onBack = { popBack() },
                                 onSaveGroupSettings = { newName, newIcon, simplify ->
                                     hisaabViewModel.updateGroupDetails(group.id, newName, newIcon, simplify)
@@ -588,6 +698,29 @@ fun HisaabAppRoot(
                                 },
                                 onRemoveMember = { memberId ->
                                     hisaabViewModel.removeMemberFromGroup(group.id, memberId)
+                                },
+                                onDownloadGroupPdf = {
+                                    HisaabPdfAndNotificationHelper.downloadBrandedPdfToDownloads(
+                                        context = context,
+                                        profile = profile,
+                                        groups = listOf(group),
+                                        expenses = expenses.filter { it.groupId == group.id },
+                                        settlements = settlements.filter { it.groupId == group.id },
+                                        targetGroupId = group.id,
+                                        onSavedToDownloads = { uri, fileName ->
+                                            downloadedPdfBanner = uri to fileName
+                                        },
+                                        onError = { err -> hisaabViewModel.showToast(err) }
+                                    )
+                                },
+                                onClearGroupHistoryAdmin = {
+                                    hisaabViewModel.clearGroupHistoryAsAdmin(group.id)
+                                },
+                                onDeleteGroupAdmin = {
+                                    hisaabViewModel.deleteGroupAsAdmin(group.id) {
+                                        navStack.clear()
+                                        navStack.add(HisaabDestination.MainTabs)
+                                    }
                                 },
                                 onSettleAllAndArchive = {
                                     hisaabViewModel.settleAllAndArchiveGroup(group.id)
@@ -610,8 +743,12 @@ fun HisaabAppRoot(
                     is HisaabDestination.Notifications -> {
                         NotificationsScreen(
                             notifications = notifications,
+                            currentUserId = currentUserId,
                             onBack = { popBack() },
                             onMarkAllRead = { hisaabViewModel.markAllNotificationsRead() },
+                            onDeleteNotification = { notifId ->
+                                hisaabViewModel.deleteNotificationForCurrentUser(notifId)
+                            },
                             onOpenGroup = { groupId ->
                                 if (groups.any { it.id == groupId }) {
                                     navigateTo(HisaabDestination.GroupDetail(groupId))
@@ -706,6 +843,75 @@ fun HisaabAppRoot(
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.inverseOnSurface
                     )
+                }
+            }
+
+            // Bottom Floating "Saved to Downloads" + "Open" Action Banner
+            val pdfBanner = downloadedPdfBanner
+            if (pdfBanner != null) {
+                val (pdfUri, pdfFileName) = pdfBanner
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 84.dp, start = 16.dp, end = 16.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.inverseSurface)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = activeStrings.tr(
+                                en = "Saved to Downloads",
+                                hinglish = "Downloads mein save ho gaya",
+                                hi = "Downloads में सेव हो गया"
+                            ),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.inverseOnSurface
+                        )
+                        Text(
+                            text = pdfFileName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.85f),
+                            maxLines = 1
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = {
+                                downloadedPdfBanner = null
+                                HisaabPdfAndNotificationHelper.openPdfUri(
+                                    context = context,
+                                    uri = pdfUri,
+                                    onError = { err -> hisaabViewModel.showToast(err) }
+                                )
+                            },
+                            shape = RoundedCornerShape(6.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Text(
+                                text = activeStrings.tr("Open", "Kholein", "खोलें"),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                        TextButton(
+                            onClick = { downloadedPdfBanner = null },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Text(
+                                text = "✕",
+                                color = MaterialTheme.colorScheme.inverseOnSurface
+                            )
+                        }
+                    }
                 }
             }
         }

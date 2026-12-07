@@ -1,0 +1,294 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hisaab — Export Hisaab Statement</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#9B2F00',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C2410C',
+        'light-on-primary-container': '#FFECE7',
+        'light-secondary': '#006A61',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#86F2E4',
+        'light-on-secondary-container': '#006F66',
+        'light-tertiary': '#0051AF',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#0069DE',
+        'light-on-tertiary-container': '#ECF0FF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FDF9F3',
+        'light-on-background': '#1C1C18',
+        'light-surface': '#FDF9F3',
+        'light-surface-dim': '#DDDAD4',
+        'light-surface-bright': '#FDF9F3',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F7F3ED',
+        'light-surface-container': '#F1EDE7',
+        'light-surface-container-high': '#EBE8E2',
+        'light-surface-container-highest': '#E6E2DC',
+        'light-on-surface': '#1C1C18',
+        'light-surface-variant': '#FFDBD0',
+        'light-on-surface-variant': '#59413A',
+        'light-outline': '#65635E',
+        'light-outline-variant': '#E6E2DC',
+        'light-inverse-surface': '#31302D',
+        'light-inverse-on-surface': '#F4F0EA',
+        'light-inverse-primary': '#FFB59D',
+        'dark-primary': '#FFB59D',
+        'dark-on-primary': '#5D1800',
+        'dark-primary-container': '#C2410C',
+        'dark-on-primary-container': '#FFECE7',
+        'dark-secondary': '#6BD8CB',
+        'dark-on-secondary': '#003732',
+        'dark-secondary-container': '#29A195',
+        'dark-on-secondary-container': '#001D1A',
+        'dark-tertiary': '#ADC6FF',
+        'dark-on-tertiary': '#002E69',
+        'dark-tertiary-container': '#0069DE',
+        'dark-on-tertiary-container': '#ECF0FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#141310',
+        'dark-on-background': '#E6E2DC',
+        'dark-surface': '#141310',
+        'dark-surface-dim': '#141310',
+        'dark-surface-bright': '#3A3935',
+        'dark-surface-container-lowest': '#0F0E0B',
+        'dark-surface-container-low': '#1C1C18',
+        'dark-surface-container': '#20201C',
+        'dark-surface-container-high': '#2B2A26',
+        'dark-surface-container-highest': '#363531',
+        'dark-on-surface': '#E6E2DC',
+        'dark-surface-variant': '#59413A',
+        'dark-on-surface-variant': '#E1BFB5',
+        'dark-outline': '#A88A81',
+        'dark-outline-variant': '#59413A',
+        'dark-inverse-surface': '#E6E2DC',
+        'dark-inverse-on-surface': '#31302D',
+        'dark-inverse-primary': '#AC3400',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Sora"', 'sans-serif'],
+        'headline': ['"Sora"', 'sans-serif'],
+        'title': ['"Sora"', 'sans-serif'],
+        'body': ['"Nunito Sans"', 'sans-serif'],
+        'label': ['"Nunito Sans"', 'sans-serif'],
+        'mono': ['"Fira Code"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'mono-md': ['15px', { lineHeight: '20px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&amp;family=Nunito+Sans:wght@400;600;700&amp;family=Sora:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface-dim text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-inverse-surface/35 flex flex-col justify-end relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Material 3 Bottom Sheet -->
+    <section role="dialog" aria-modal="true" aria-labelledby="sheet-title" class="w-full bg-light-surface border-t border-light-outline-variant rounded-t-lg px-page-margin pt-gutter-sm pb-gutter-xl flex flex-col gap-gutter-lg">
+      <!-- Drag Handle -->
+      <div class="flex justify-center pt-gutter-xs" aria-hidden="true">
+        <span class="w-9 h-1 rounded-full bg-light-outline-variant"></span>
+      </div>
+
+      <!-- Sheet Header -->
+      <header class="flex items-center justify-between gap-gutter-sm">
+        <h1 id="sheet-title" class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Export Hisaab Statement</h1>
+        <a href="../profile/Profile.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Close export sheet" class="inline-flex items-center justify-center w-10 h-10 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </a>
+      </header>
+
+      <!-- Segmented Scope Selector Toggle -->
+      <div role="radiogroup" aria-label="Statement scope" class="grid grid-cols-2 p-gutter-xs bg-light-surface-container border border-light-outline-variant rounded gap-gutter-xs">
+        <button type="button" role="radio" aria-checked="true" data-scope="single" class="scope-btn py-gutter-sm px-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-center transition-colors duration-state-change">
+          <span class="font-label text-label-sm block leading-tight" data-design-text-token="label-sm">Single Group (Kota For Work ▼)</span>
+        </button>
+        <button type="button" role="radio" aria-checked="false" data-scope="all" class="scope-btn py-gutter-sm px-gutter-sm rounded-sm text-light-outline hover:text-light-on-surface font-label text-center transition-colors duration-state-change">
+          <span class="font-label text-label-sm block leading-tight" data-design-text-token="label-sm">All-Time Complete History</span>
+        </button>
+      </div>
+
+      <!-- Mini Preview Card of Branded PDF Ledger Statement -->
+      <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded overflow-hidden flex flex-col">
+        <!-- Branded PDF Top Strip -->
+        <div class="bg-light-surface-container-low border-b border-light-outline-variant px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-xs">
+            <div class="w-6 h-6 rounded-sm bg-light-primary text-light-on-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">account_balance_wallet</span>
+            </div>
+            <span class="font-label text-label-sm text-light-on-surface uppercase tracking-wide" data-design-text-token="label-sm">Hisaab Statement</span>
+          </div>
+          <span id="pdf-scope-tag" class="font-mono text-mono-sm text-light-primary tabular-nums" data-design-text-token="mono-sm">Kota For Work · PDF</span>
+        </div>
+
+        <!-- Statement Metrics -->
+        <div class="p-gutter-md flex flex-col gap-gutter-md">
+          <div class="grid grid-cols-3 gap-gutter-xs">
+            <div class="bg-light-surface-container-low border border-light-outline-variant rounded-sm p-gutter-sm flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-outline" data-design-text-token="label-sm">Total spend</span>
+              <span id="pdf-total" class="font-mono text-mono-md text-light-on-surface tabular-nums" data-design-text-token="mono-md">₹4,280</span>
+            </div>
+            <div class="bg-success-container rounded-sm p-gutter-sm flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-on-success-container" data-design-text-token="label-sm">Receivables</span>
+              <span id="pdf-recv" class="font-mono text-mono-md text-success tabular-nums" data-design-text-token="mono-md">+₹1,140</span>
+            </div>
+            <div class="bg-light-error-container rounded-sm p-gutter-sm flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-on-error-container" data-design-text-token="label-sm">Payables</span>
+              <span id="pdf-pay" class="font-mono text-mono-md text-light-error tabular-nums" data-design-text-token="mono-md">−₹320</span>
+            </div>
+          </div>
+
+          <!-- Mini Ledger Rows Preview -->
+          <div class="border-t border-light-outline-variant pt-gutter-sm flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between font-label text-label-sm text-light-outline">
+              <span id="pdf-row-1-name" data-design-text-token="label-sm">Stationery &amp; Printouts · 3 Dec</span>
+              <span id="pdf-row-1-amt" class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">₹1,480</span>
+            </div>
+            <div class="flex items-center justify-between font-label text-label-sm text-light-outline">
+              <span id="pdf-row-2-name" data-design-text-token="label-sm">Team Lunch · 1 Dec</span>
+              <span id="pdf-row-2-amt" class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">₹2,800</span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Full-Width Action Buttons -->
+      <footer class="flex flex-col gap-gutter-sm">
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded bg-light-primary text-light-on-primary font-label hover:bg-light-primary-container transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Download PDF to Device (.pdf)</span>
+        </button>
+
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label hover:bg-light-surface-container-low transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">picture_as_pdf</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Share Branded PDF (.pdf)</span>
+        </button>
+
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label hover:bg-light-surface-container-low transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">chat</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Share Clean WhatsApp Summary</span>
+        </button>
+      </footer>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      var btns = document.querySelectorAll('.scope-btn');
+      var data = {
+        single: {
+          tag: 'Kota For Work · PDF',
+          total: '₹4,280',
+          recv: '+₹1,140',
+          pay: '−₹320',
+          r1n: 'Stationery & Printouts · 3 Dec',
+          r1a: '₹1,480',
+          r2n: 'Team Lunch · 1 Dec',
+          r2a: '₹2,800'
+        },
+        all: {
+          tag: 'All Groups · Complete PDF',
+          total: '₹18,650',
+          recv: '+₹2,450',
+          pay: '−₹820',
+          r1n: 'Goa Trip 2026 (6 members)',
+          r1a: '₹10,140',
+          r2n: 'Kota For Work & Flat 4B',
+          r2a: '₹8,510'
+        }
+      };
+
+      btns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var key = btn.getAttribute('data-scope');
+          btns.forEach(function (b) {
+            var active = b === btn;
+            b.setAttribute('aria-checked', active ? 'true' : 'false');
+            b.className = active
+              ? 'scope-btn py-gutter-sm px-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-center transition-colors duration-state-change'
+              : 'scope-btn py-gutter-sm px-gutter-sm rounded-sm text-light-outline hover:text-light-on-surface font-label text-center transition-colors duration-state-change';
+          });
+          var d = data[key];
+          document.getElementById('pdf-scope-tag').textContent = d.tag;
+          document.getElementById('pdf-total').textContent = d.total;
+          document.getElementById('pdf-recv').textContent = d.recv;
+          document.getElementById('pdf-pay').textContent = d.pay;
+          document.getElementById('pdf-row-1-name').textContent = d.r1n;
+          document.getElementById('pdf-row-1-amt').textContent = d.r1a;
+          document.getElementById('pdf-row-2-name').textContent = d.r2n;
+          document.getElementById('pdf-row-2-amt').textContent = d.r2a;
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>
