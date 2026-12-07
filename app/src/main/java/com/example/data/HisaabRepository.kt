@@ -393,13 +393,19 @@ class HisaabRepository(private val db: FirebaseFirestore) {
                     val targetId = if (mId == placeholderId) realUid else mId
                     newSplits[targetId] = (newSplits[targetId] ?: 0) + share
                 }
+                val oldPayers = exp.parsedPayers()
+                val newPayers = mutableMapOf<String, Long>()
+                for ((pId, paidAmt) in oldPayers) {
+                    val targetId = if (pId == placeholderId) realUid else pId
+                    newPayers[targetId] = (newPayers[targetId] ?: 0L) + paidAmt
+                }
                 batch.update(
                     expDoc.reference,
                     mapOf(
                         "memberIds" to updatedMemberIds,
                         "paidByMemberId" to updatedPaidById,
                         "paidByName" to updatedPaidByName,
-                        "splitsJson" to encodeIntMapJson(newSplits)
+                        "splitsJson" to encodeSplitsAndPayersJson(newSplits, newPayers)
                     )
                 )
             }
@@ -420,6 +426,20 @@ class HisaabRepository(private val db: FirebaseFirestore) {
                 val updatedToName = if (set.toMemberId == placeholderId && realName.isNotBlank()) realName else set.toMemberName
                 val updatedToUpi = if (set.toMemberId == placeholderId && realUpiId.isNotBlank()) realUpiId else set.toUpiId
 
+                // Retroactive Verification When Placeholder Friend Signs Up:
+                // Convert any UNVERIFIED_PLACEHOLDER (or CASH recorded while placeholder) into PENDING_VERIFICATION
+                // so the newly registered friend gets "✓ Confirm Cash Received" / "✕ Dispute (Not Received)" cards!
+                val isPlaceholderRecipientClaiming = set.toMemberId == placeholderId &&
+                    (set.effectiveStatus == "UNVERIFIED_PLACEHOLDER" ||
+                        (set.method.equals("CASH", ignoreCase = true) && set.effectiveStatus == "VERIFIED"))
+                val cleanRef = set.cleanUtr.ifEmpty { "CASH/${set.settledAt}" }
+                val updatedStatus = if (isPlaceholderRecipientClaiming) "PENDING_VERIFICATION" else set.effectiveStatus
+                val updatedRefId = if (isPlaceholderRecipientClaiming) {
+                    "PENDING:$cleanRef".take(80)
+                } else {
+                    set.referenceId
+                }
+
                 batch.update(
                     setDoc.reference,
                     mapOf(
@@ -428,7 +448,9 @@ class HisaabRepository(private val db: FirebaseFirestore) {
                         "fromMemberName" to updatedFromName,
                         "toMemberId" to updatedToId,
                         "toMemberName" to updatedToName,
-                        "toUpiId" to updatedToUpi
+                        "toUpiId" to updatedToUpi,
+                        "status" to updatedStatus,
+                        "referenceId" to updatedRefId
                     )
                 )
             }
@@ -476,7 +498,7 @@ class HisaabRepository(private val db: FirebaseFirestore) {
             return AddMemberResult.InvalidInput("Friend ka naam daalein")
         }
         val normalizedPhone = normalizeIndianPhone(rawPhone)
-            ?: return AddMemberResult.InvalidInput("Valid 10-digit +91 mobile number daalein")
+            ?: return AddMemberResult.InvalidInput("Valid 10-digit +91 mobile number daalein (6, 7, 8, ya 9 se shuru). Sahi WhatsApp number daalein taaki dost join karte hi auto-link ho sake")
 
         val existingMembers = group.parsedMembers()
         val placeholderId = "placeholder_$normalizedPhone"
@@ -866,12 +888,16 @@ class HisaabRepository(private val db: FirebaseFirestore) {
             val safeStatus = when {
                 settlement.effectiveStatus == "PENDING_VERIFICATION" -> "PENDING_VERIFICATION"
                 settlement.effectiveStatus == "DISPUTED" -> "DISPUTED"
+                settlement.effectiveStatus == "UNVERIFIED_PLACEHOLDER" -> "UNVERIFIED_PLACEHOLDER"
+                settlement.effectiveStatus == "DISMISSED" -> "DISMISSED"
                 else -> "VERIFIED"
             }
             val cleanRef = settlement.cleanUtr.ifEmpty { "$safeMethod/${System.currentTimeMillis()}" }
             val encodedRef = when (safeStatus) {
                 "PENDING_VERIFICATION" -> "PENDING:$cleanRef"
                 "DISPUTED" -> "DISPUTED:$cleanRef"
+                "UNVERIFIED_PLACEHOLDER" -> "UNVERIFIED_PLACEHOLDER:$cleanRef"
+                "DISMISSED" -> "DISMISSED:$cleanRef"
                 else -> "VERIFIED:$cleanRef"
             }.take(80)
 
@@ -917,12 +943,16 @@ class HisaabRepository(private val db: FirebaseFirestore) {
             val safeStatus = when {
                 newStatus.equals("PENDING_VERIFICATION", ignoreCase = true) -> "PENDING_VERIFICATION"
                 newStatus.equals("DISPUTED", ignoreCase = true) -> "DISPUTED"
+                newStatus.equals("UNVERIFIED_PLACEHOLDER", ignoreCase = true) -> "UNVERIFIED_PLACEHOLDER"
+                newStatus.equals("DISMISSED", ignoreCase = true) -> "DISMISSED"
                 else -> "VERIFIED"
             }
             val cleanRef = settlement.cleanUtr.ifEmpty { "$safeMethod/${settlement.settledAt}" }
             val encodedRef = when (safeStatus) {
                 "PENDING_VERIFICATION" -> "PENDING:$cleanRef"
                 "DISPUTED" -> "DISPUTED:$cleanRef"
+                "UNVERIFIED_PLACEHOLDER" -> "UNVERIFIED_PLACEHOLDER:$cleanRef"
+                "DISMISSED" -> "DISMISSED:$cleanRef"
                 else -> "VERIFIED:$cleanRef"
             }.take(80)
             val safeMemberIds = (settlement.memberIds + uid).distinct()

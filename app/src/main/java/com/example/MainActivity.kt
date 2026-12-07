@@ -194,7 +194,7 @@ fun HisaabAppRoot(
     val buddyDeepThinking by buddyAiViewModel.deepThinkingEnabled.collectAsStateWithLifecycle()
     val buddyDailyCount by buddyAiViewModel.dailyQueryCount.collectAsStateWithLifecycle()
 
-    var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Groups, 1 = Activity, 2 = Profile
+    var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Home, 1 = Groups, 2 = Activity, 3 = Profile
     var downloadedPdfBanner by remember { mutableStateOf<Pair<android.net.Uri, String>?>(null) }
 
     val navStack = remember {
@@ -323,14 +323,83 @@ fun HisaabAppRoot(
                                     .fillMaxSize()
                                     .padding(innerPadding)
                             ) {
+                                val homePendingSettlements = remember(settlements, currentUserId) {
+                                    settlements.filter { s ->
+                                        (s.isPendingVerification && s.toMemberId == currentUserId) ||
+                                            (s.isDisputed && (s.fromMemberId == currentUserId || s.toMemberId == currentUserId))
+                                    }
+                                }
                                 when (selectedBottomTab) {
                                     0 -> {
+                                        HomeDashboardScreen(
+                                            profile = profile,
+                                            groups = visibleGroups,
+                                            overallNet = overallNet,
+                                            totalMilna = totalMilna,
+                                            totalDena = totalDena,
+                                            unreadNotificationsCount = unreadNotifCount,
+                                            pendingSettlements = homePendingSettlements,
+                                            currentUserId = currentUserId,
+                                            computeMyNetInGroup = { hisaabViewModel.computeMyNetInGroup(it) },
+                                            computeGroupTotalSpent = { hisaabViewModel.computeGroupTotalSpent(it) },
+                                            onOpenGroup = { groupId ->
+                                                navigateTo(HisaabDestination.GroupDetail(groupId))
+                                            },
+                                            onOpenCreateGroup = {
+                                                navigateTo(HisaabDestination.CreateGroup)
+                                            },
+                                            onOpenQuickAddExpense = {
+                                                val firstGroup = visibleGroups.firstOrNull()
+                                                if (firstGroup != null) {
+                                                    navigateTo(HisaabDestination.AddOrEditExpense(firstGroup.id))
+                                                } else {
+                                                    navigateTo(HisaabDestination.CreateGroup)
+                                                }
+                                            },
+                                            onJoinGroupByCode = { code ->
+                                                hisaabViewModel.joinGroupByInviteCode(code) { joinedGroupId ->
+                                                    navigateTo(HisaabDestination.GroupDetail(joinedGroupId))
+                                                }
+                                            },
+                                            onCycleLanguage = {
+                                                val nextLang = when (profile.language.lowercase()) {
+                                                    "english", "en" -> "Hinglish"
+                                                    "hinglish" -> "Hindi"
+                                                    "hindi", "hi" -> "English"
+                                                    else -> "English"
+                                                }
+                                                hisaabViewModel.updateProfile(
+                                                    name = profile.name,
+                                                    phone = profile.phone,
+                                                    upiId = profile.upiId,
+                                                    language = nextLang,
+                                                    pushNotifications = profile.pushNotifications,
+                                                    whatsappReminders = profile.whatsappReminders
+                                                )
+                                            },
+                                            onOpenNotifications = {
+                                                navigateTo(HisaabDestination.Notifications)
+                                            },
+                                            onApproveSettlement = { settlementId ->
+                                                hisaabViewModel.verifyAndApproveSettlement(settlementId)
+                                            },
+                                            onDisputeSettlement = { settlementId ->
+                                                hisaabViewModel.disputeSettlement(settlementId)
+                                            },
+                                            onDismissDisputedSettlement = { settlementId ->
+                                                hisaabViewModel.dismissDisputedSettlement(settlementId)
+                                            }
+                                        )
+                                    }
+                                    1 -> {
                                         HomeGroupsScreen(
                                             groups = visibleGroups,
                                             overallNet = overallNet,
                                             totalMilna = totalMilna,
                                             totalDena = totalDena,
                                             unreadNotificationsCount = unreadNotifCount,
+                                            pendingSettlements = homePendingSettlements,
+                                            currentUserId = currentUserId,
                                             computeMyNetInGroup = { hisaabViewModel.computeMyNetInGroup(it) },
                                             computeGroupTotalSpent = { hisaabViewModel.computeGroupTotalSpent(it) },
                                             onOpenGroup = { groupId ->
@@ -349,10 +418,19 @@ fun HisaabAppRoot(
                                             },
                                             onOpenNotifications = {
                                                 navigateTo(HisaabDestination.Notifications)
+                                            },
+                                            onApproveSettlement = { settlementId ->
+                                                hisaabViewModel.verifyAndApproveSettlement(settlementId)
+                                            },
+                                            onDisputeSettlement = { settlementId ->
+                                                hisaabViewModel.disputeSettlement(settlementId)
+                                            },
+                                            onDismissDisputedSettlement = { settlementId ->
+                                                hisaabViewModel.dismissDisputedSettlement(settlementId)
                                             }
                                         )
                                     }
-                                    1 -> {
+                                    2 -> {
                                         ActivityFeedScreen(
                                             activities = activities,
                                             groups = visibleGroups,
@@ -382,6 +460,9 @@ fun HisaabAppRoot(
                                             },
                                             onDisputeSettlement = { settlementId ->
                                                 hisaabViewModel.disputeSettlement(settlementId)
+                                            },
+                                            onDismissDisputedSettlement = { settlementId ->
+                                                hisaabViewModel.dismissDisputedSettlement(settlementId)
                                             }
                                         )
                                     }
@@ -554,6 +635,9 @@ fun HisaabAppRoot(
                                 onDisputeSettlement = { settlementId ->
                                     hisaabViewModel.disputeSettlement(settlementId)
                                 },
+                                onDismissDisputedSettlement = { settlementId ->
+                                    hisaabViewModel.dismissDisputedSettlement(settlementId)
+                                },
                                 isExpenseSettled = { exp ->
                                     hisaabViewModel.isExpenseSettled(exp)
                                 },
@@ -576,7 +660,7 @@ fun HisaabAppRoot(
                                 existingExpense = existing,
                                 smartDraft = dest.smartDraft,
                                 onBack = { popBack() },
-                                onSaveExpense = { existingId, groupId, title, amount, category, paidById, splitType, dateLabel, splits ->
+                                onSaveExpense = { existingId, groupId, title, amount, category, paidById, splitType, dateLabel, splits, payerContributions ->
                                     hisaabViewModel.saveExpense(
                                         existingExpenseId = existingId,
                                         groupId = groupId,
@@ -586,7 +670,8 @@ fun HisaabAppRoot(
                                         paidById = paidById,
                                         splitType = splitType,
                                         dateLabel = dateLabel,
-                                        splits = splits
+                                        splits = splits,
+                                        payerContributions = payerContributions
                                     )
                                     popBack()
                                 },
@@ -599,13 +684,17 @@ fun HisaabAppRoot(
                         val expense = expenses.find { it.id == dest.expenseId }
                         val group = groups.find { it.id == dest.groupId }
                         if (expense != null) {
+                            val (isExpenseSettledFlag, remainingOwedForExp, isPartiallySettledFlag) =
+                                hisaabViewModel.computeExpenseSettlementStatus(expense)
                             ExpenseDetailScreen(
                                 expense = expense,
                                 groupName = group?.name ?: "Group",
                                 currentUserId = currentUserId,
                                 groupMembers = group?.members ?: emptyList(),
                                 isGroupAdmin = group?.isAdmin(currentUserId) == true,
-                                isSettled = hisaabViewModel.isExpenseSettled(expense),
+                                isSettled = isExpenseSettledFlag,
+                                remainingOwedAmount = remainingOwedForExp,
+                                isPartiallySettled = isPartiallySettledFlag,
                                 onBack = { popBack() },
                                 onEditExpense = {
                                     navigateTo(
@@ -652,6 +741,9 @@ fun HisaabAppRoot(
                                 computeDirectionalOwed = { gId, fromId, toId ->
                                     hisaabViewModel.computeDirectionalOwedAmount(gId, fromId, toId)
                                 },
+                                hasPendingVerificationBetween = { gId, fromId, toId ->
+                                    hisaabViewModel.hasPendingVerificationBetween(gId, fromId, toId)
+                                },
                                 onBack = { popBack() },
                                 onRecordSettlement = { gId, fromId, toId, amt, method, note, upiRef, status ->
                                     hisaabViewModel.recordSettlement(gId, fromId, toId, amt, method, note, upiRef, status, dest.expenseId)
@@ -668,8 +760,16 @@ fun HisaabAppRoot(
                     is HisaabDestination.PaymentReceipt -> {
                         val receipt = lastSettlementReceipt ?: settlements.firstOrNull()
                         if (receipt != null) {
+                            val savedRecipientPhone = remember(groups, receipt.groupId, receipt.toMemberId) {
+                                groups.find { it.id == receipt.groupId }
+                                    ?.parsedMembers()
+                                    ?.find { it.id == receipt.toMemberId }
+                                    ?.phone
+                                    .orEmpty()
+                            }
                             PaymentReceiptScreen(
                                 settlement = receipt,
+                                recipientPhone = savedRecipientPhone,
                                 onBackToGroup = {
                                     popBack()
                                 }

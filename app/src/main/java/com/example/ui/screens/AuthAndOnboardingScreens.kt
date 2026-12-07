@@ -1,7 +1,7 @@
 package com.example.ui.screens
 
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,6 +20,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -29,9 +36,20 @@ import androidx.compose.ui.unit.sp
 import com.example.data.UserProfile
 import com.example.data.normalizeIndianPhone
 import com.example.ui.components.*
+import com.example.ui.theme.BrushedGoldBottomSheen
+import com.example.ui.theme.BrushedGoldOnPrimary
+import com.example.ui.theme.BrushedGoldPrimary
+import com.example.ui.theme.BrushedGoldTopSheen
 import com.example.ui.theme.FiraCodeFontFamily
 import com.example.ui.theme.HisaabColors
-import com.example.ui.theme.HisaabMonoTextStyles
+import com.example.ui.theme.Neutral50
+import com.example.ui.theme.ObsidianBackground
+import com.example.ui.theme.RecessedOnSurface
+import com.example.ui.theme.RecessedSurface
+import com.example.ui.theme.RedHatDisplayFontFamily
+import com.example.ui.theme.RedditMonoFontFamily
+import com.example.ui.theme.TitaniumOutline
+import com.example.ui.theme.TitaniumSurface
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,7 +64,7 @@ private data class OnboardingSlide(
 )
 
 /**
- * Screen 1: Welcome & 3-Step Onboarding
+ * Screen 1: Welcome & 3-Step Onboarding (Tactile Obsidian & Brushed Gold)
  */
 @Composable
 fun WelcomeOnboardingScreen(
@@ -59,7 +77,7 @@ fun WelcomeOnboardingScreen(
                 stepSubtitle = "Create a group in seconds and add friends using only their name and +91 mobile number — Hisaab auto-detects if they are registered or creates an auto-linking placeholder.",
                 previewTitle = "Goa Trip 2026",
                 previewSubtitle = "4 members • Auto-linked +91 accounts",
-                previewBadge = "Milna hai · +₹1,850",
+                previewBadge = "Aapko Milna Hai · +₹1,850",
                 isPositive = true
             ),
             OnboardingSlide(
@@ -67,7 +85,7 @@ fun WelcomeOnboardingScreen(
                 stepSubtitle = "Split any bill with 4 flexible modes and live tabular-nums rupee validation so nobody argues over the math.",
                 previewTitle = "Beach Shack Dinner",
                 previewSubtitle = "Paid ₹4,800 • Split equally (₹1,200/each)",
-                previewBadge = "Milna hai · +₹3,600",
+                previewBadge = "Aapko Milna Hai · +₹3,600",
                 isPositive = true
             ),
             OnboardingSlide(
@@ -75,7 +93,7 @@ fun WelcomeOnboardingScreen(
                 stepSubtitle = "Simplify group debts automatically, ask Buddy AI on your live Firestore ledger, and pay directly via any Android UPI app.",
                 previewTitle = "Flat 4B Utilities",
                 previewSubtitle = "Simplified debt: Direct UPI intent",
-                previewBadge = "Dena hai · −₹820",
+                previewBadge = "Aapko Dena Hai · −₹820",
                 isPositive = false
             )
         )
@@ -87,7 +105,7 @@ fun WelcomeOnboardingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(ObsidianBackground)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(20.dp),
@@ -100,32 +118,18 @@ fun WelcomeOnboardingScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "₹",
-                        fontFamily = FiraCodeFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                }
+                BrushedGoldRupeeBadge(size = 44.dp)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
                         text = "Hisaab",
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Hisaab kitaab, bina jhagde ke",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "Hisaab kitaab, bina jhagde ke.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HisaabColors.surfaceMuted
                     )
                 }
             }
@@ -137,7 +141,7 @@ fun WelcomeOnboardingScreen(
                 Text(
                     text = "Skip",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = BrushedGoldPrimary,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -151,9 +155,10 @@ fun WelcomeOnboardingScreen(
         ) {
             HisaabCard(
                 modifier = Modifier.fillMaxWidth(),
-                containerColor = HisaabColors.surfaceContainerLowest
+                cornerRadius = 20.dp,
+                showGoldCornerChamfers = true
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(20.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -162,9 +167,10 @@ fun WelcomeOnboardingScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(HisaabColors.primaryContainer)
+                                    .border(1.dp, BrushedGoldPrimary.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -172,7 +178,7 @@ fun WelcomeOnboardingScreen(
                                     else if (currentIndex == 1) Icons.Default.Restaurant
                                     else Icons.Default.Home,
                                     contentDescription = "Preview Icon",
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = BrushedGoldPrimary
                                 )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
@@ -185,24 +191,21 @@ fun WelcomeOnboardingScreen(
                                 Text(
                                     text = slide.previewSubtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = HisaabColors.surfaceMuted
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(thickness = 1.dp, color = TitaniumOutline)
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.Start
-                    ) {
+                    HisaabRecessedWell(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "REAL MULTI-USER LEDGER",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = HisaabColors.surfaceMuted
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -213,20 +216,26 @@ fun WelcomeOnboardingScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(999.dp))
                                 .background(
-                                    if (slide.isPositive) HisaabColors.successContainer
-                                    else HisaabColors.errorContainer
+                                    if (slide.isPositive) HisaabColors.receivableContainer
+                                    else HisaabColors.payableContainer
                                 )
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .border(
+                                    1.dp,
+                                    if (slide.isPositive) HisaabColors.receivable.copy(alpha = 0.35f)
+                                    else HisaabColors.payable.copy(alpha = 0.35f),
+                                    RoundedCornerShape(999.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 text = slide.previewBadge,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FiraCodeFontFamily,
+                                    fontFamily = RedditMonoFontFamily,
                                     fontWeight = FontWeight.SemiBold
                                 ),
-                                color = if (slide.isPositive) HisaabColors.success else HisaabColors.error,
+                                color = if (slide.isPositive) HisaabColors.receivable else HisaabColors.payable,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -249,8 +258,8 @@ fun WelcomeOnboardingScreen(
                             .width(if (isSelected) 28.dp else 8.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isSelected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant
+                                if (isSelected) BrushedGoldPrimary
+                                else TitaniumOutline
                             )
                             .clickable { currentIndex = idx }
                     )
@@ -261,21 +270,21 @@ fun WelcomeOnboardingScreen(
 
             Text(
                 text = slide.stepTitle,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = slide.stepSubtitle,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodyMedium,
+                color = HisaabColors.surfaceMuted
             )
         }
 
         // Bottom Next CTA
-        Button(
+        BrushedGoldButton(
             onClick = {
                 if (currentIndex < slides.lastIndex) {
                     currentIndex += 1
@@ -285,32 +294,66 @@ fun WelcomeOnboardingScreen(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
-                .testTag("onboarding_next_button"),
-            shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            )
+                .testTag("onboarding_next_button")
         ) {
             Text(
                 text = if (currentIndex < slides.lastIndex) "Next" else "Get started · Shuru karein",
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
+                color = BrushedGoldOnPrimary,
                 maxLines = 1,
                 softWrap = false
             )
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = "Next"
+                contentDescription = "Next",
+                tint = BrushedGoldOnPrimary,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
 }
 
 /**
- * Screen 2: Real Firebase Phone OTP Authentication + Google Sign-In via Credential Manager
- * (Zero hardcoded dummy OTP bypass)
+ * Brushed-gold square emblem with ₹ symbol matching Stitch login.html & groups.html.
+ */
+@Composable
+fun BrushedGoldRupeeBadge(
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 48.dp,
+    cornerRadius: androidx.compose.ui.unit.Dp = 12.dp,
+    fontSizeSp: Int? = null
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFFF2BE54), Color(0xFFD49424))
+                )
+            )
+            .border(1.dp, BrushedGoldPrimary.copy(alpha = 0.5f), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "₹",
+            fontFamily = RedHatDisplayFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = fontSizeSp?.sp ?: (size.value * 0.46f).sp,
+            color = BrushedGoldOnPrimary
+        )
+    }
+}
+
+/**
+ * Screen 2: Stitch "Welcome to Hisaab" Login Screen (login.html)
+ * - Clean +91 input with Indian flag pill
+ * - 6 crisp square OTP boxes (zero duplicate OTP input box)
+ * - Full Name & Optional UPI ID recessed inputs
+ * - "Verify & Continue" brushed-gold CTA
+ * - "OR INSTANT SIGN-IN" divider + "Sign in with Google" card
  */
 @Composable
 fun OtpLoginScreen(
@@ -342,7 +385,7 @@ fun OtpLoginScreen(
         }
     }
 
-    fun triggerRealPhoneOtp(forceResend: Boolean = false) {
+    fun triggerRealPhoneOtp() {
         val normalizedPhone = normalizeIndianPhone(phoneNumber)
         if (normalizedPhone == null) {
             onShowMessage("Enter a valid 10-digit +91 Indian mobile number")
@@ -373,7 +416,7 @@ fun OtpLoginScreen(
                 if (finalName.isNotBlank()) {
                     onPhoneAuthCompleted(normalizedPhone, finalName, userUpiId.trim())
                 } else {
-                    onShowMessage("Google identity verified for $normalizedPhone — enter your name below to continue")
+                    onShowMessage("Identity verified for $normalizedPhone — enter your full name below to continue")
                 }
             }
         }
@@ -382,260 +425,296 @@ fun OtpLoginScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(ObsidianBackground)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+            .padding(horizontal = 20.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Header
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "₹",
-                    fontFamily = FiraCodeFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
+        // Header (login.html lines 122-130)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            BrushedGoldRupeeBadge(size = 48.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "Welcome to Hisaab",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.displayMedium,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Sign in with your +91 mobile number or Google account",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Hisaab kitaab, bina jhagde ke.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = HisaabColors.surfaceMuted
                 )
             }
         }
 
-        // Step 1: Mobile Number Input Card
-        HisaabCard(modifier = Modifier.fillMaxWidth()) {
+        // Primary Titanium Card: Mobile + 6-Box OTP + Profile Details (login.html lines 133-197)
+        HisaabCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 20.dp
+        ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text(
-                    text = "INDIAN MOBILE NUMBER (+91 E.164)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .height(52.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(HisaabColors.surfaceContainerLow)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "🇮🇳 +91",
-                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = FiraCodeFontFamily),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    OutlinedTextField(
-                        value = phoneNumber,
-                        onValueChange = { input ->
-                            phoneNumber = input.filter { it.isDigit() || it == ' ' }.take(12)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("phone_number_input"),
-                        singleLine = true,
-                        placeholder = { Text("10-digit mobile number") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = { triggerRealPhoneOtp(forceResend = false) },
-                    enabled = !isSendingOtp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("send_otp_button"),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                ) {
-                    if (isSendingOtp) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Verifying +91 Identity...",
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.VerifiedUser,
-                            contentDescription = "Verify +91 Mobile",
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (verificationId != null) "+91 Mobile Verified via Google" else "Verify +91 Mobile via Google",
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
-        }
-
-        // Step 2: 6-Digit OTP Verification & User Profile Setup
-        HisaabCard(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                // Indian Mobile Number (+91)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "6-DIGIT SMS OTP VERIFICATION",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "INDIAN MOBILE NUMBER (+91)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HisaabColors.surfaceMuted
                     )
-                    if (verificationId != null) {
-                        Text(
-                            text = if (resendSeconds > 0) "Resend in 00:${resendSeconds.toString().padStart(2, '0')}" else "Re-verify",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FiraCodeFontFamily),
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.clickable(enabled = resendSeconds == 0 && !isSendingOtp) {
-                                triggerRealPhoneOtp(forceResend = true)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // +91 Flag Pill
+                        HisaabRecessedWell(
+                            cornerRadius = 12.dp,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IndianFlagEmblem()
+                                Text(
+                                    text = "+91",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = RedditMonoFontFamily
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
-                        )
-                    }
-                }
+                        }
 
-                // 6-Digit Visual Boxes
-                val digits = otpCode.padEnd(6, ' ').take(6)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    digits.forEachIndexed { idx, ch ->
-                        val isActive = idx == otpCode.length.coerceAtMost(5)
+                        // 10-digit Mobile Number Recessed Input
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(50.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(HisaabColors.surfaceContainerLow)
-                                .border(
-                                    width = if (isActive) 2.dp else 1.dp,
-                                    color = if (isActive) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outlineVariant,
-                                    shape = RoundedCornerShape(8.dp)
-                                ),
-                            contentAlignment = Alignment.Center
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(RecessedSurface)
+                                .border(1.dp, TitaniumOutline, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            Text(
-                                text = ch.toString().trim(),
-                                style = HisaabMonoTextStyles.CardAmount,
-                                color = MaterialTheme.colorScheme.onSurface
+                            BasicTextField(
+                                value = phoneNumber,
+                                onValueChange = { input ->
+                                    phoneNumber = input.filter { it.isDigit() }.take(10)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("phone_number_input"),
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = RecessedOnSurface
+                                ),
+                                cursorBrush = SolidColor(BrushedGoldPrimary),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                decorationBox = { innerTextField ->
+                                    if (phoneNumber.isEmpty()) {
+                                        Text(
+                                            text = "10-digit mobile number",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Neutral50
+                                        )
+                                    }
+                                    innerTextField()
+                                }
                             )
                         }
                     }
                 }
 
-                OutlinedTextField(
-                    value = otpCode,
-                    onValueChange = { newOtp ->
-                        otpCode = newOtp.filter { it.isDigit() }.take(6)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("otp_code_input"),
-                    label = { Text("Enter 6-digit OTP (optional with Google Sign-In)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    shape = RoundedCornerShape(8.dp)
-                )
-
-                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-
-                Text(
-                    text = "YOUR HISAAB PROFILE (AUTO-LINKS EXISTING GROUPS)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                OutlinedTextField(
-                    value = userName,
-                    onValueChange = { userName = it.take(40) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("user_name_input"),
-                    label = { Text("Your full name (Aapka naam)") },
-                    placeholder = { Text("e.g. Rohan Kulkarni") },
-                    singleLine = true,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = "Name"
+                // 6 Individual Square OTP Boxes (No duplicate OTP input box)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "VERIFICATION OTP",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = HisaabColors.surfaceMuted
                         )
-                    },
-                    shape = RoundedCornerShape(8.dp)
-                )
-
-                OutlinedTextField(
-                    value = userUpiId,
-                    onValueChange = { userUpiId = it.trim().take(50) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("user_upi_input"),
-                    label = { Text("Your UPI ID (optional, e.g. name@okicici)") },
-                    placeholder = { Text("name@okicici") },
-                    singleLine = true,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.CurrencyRupee,
-                            contentDescription = "UPI ID"
+                        Text(
+                            text = when {
+                                isSendingOtp -> "Sending..."
+                                resendSeconds > 0 -> "Resend (${resendSeconds}s)"
+                                verificationId != null -> "Verified ✓"
+                                else -> "Send OTP"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = BrushedGoldPrimary,
+                            modifier = Modifier
+                                .clickable(enabled = !isSendingOtp) {
+                                    triggerRealPhoneOtp()
+                                }
+                                .testTag("send_otp_button")
                         )
-                    },
-                    shape = RoundedCornerShape(8.dp)
-                )
+                    }
 
-                Button(
+                    BasicTextField(
+                        value = otpCode,
+                        onValueChange = { newOtp ->
+                            otpCode = newOtp.filter { it.isDigit() }.take(6)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("otp_code_input"),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        cursorBrush = SolidColor(BrushedGoldPrimary),
+                        decorationBox = {
+                            val padded = otpCode.padEnd(6, ' ').take(6)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                padded.forEachIndexed { idx, ch ->
+                                    val isCurrentBox = idx == otpCode.length.coerceAtMost(5)
+                                    val isFilled = ch != ' '
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(RecessedSurface)
+                                            .border(
+                                                width = if (isCurrentBox || isFilled) 1.5.dp else 1.dp,
+                                                color = if (isCurrentBox || isFilled) BrushedGoldPrimary else TitaniumOutline,
+                                                shape = RoundedCornerShape(12.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = ch.toString().trim(),
+                                            style = MaterialTheme.typography.titleLarge.copy(
+                                                fontFamily = RedditMonoFontFamily
+                                            ),
+                                            color = RecessedOnSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    )
+                }
+
+                // Full Name Input
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "FULL NAME",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HisaabColors.surfaceMuted
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(RecessedSurface)
+                            .border(1.dp, TitaniumOutline, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        BasicTextField(
+                            value = userName,
+                            onValueChange = { userName = it.take(40) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("user_name_input"),
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = RecessedOnSurface
+                            ),
+                            cursorBrush = SolidColor(BrushedGoldPrimary),
+                            decorationBox = { innerTextField ->
+                                if (userName.isEmpty()) {
+                                    Text(
+                                        text = "e.g. Aarav Sharma",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Neutral50
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        )
+                    }
+                }
+
+                // Optional UPI ID Input
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "UPI ID (OPTIONAL)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HisaabColors.surfaceMuted
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(RecessedSurface)
+                            .border(1.dp, TitaniumOutline, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalanceWallet,
+                            contentDescription = "UPI Wallet",
+                            tint = BrushedGoldPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        BasicTextField(
+                            value = userUpiId,
+                            onValueChange = { userUpiId = it.trim().take(50) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("user_upi_input"),
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = RecessedOnSurface
+                            ),
+                            cursorBrush = SolidColor(BrushedGoldPrimary),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            decorationBox = { innerTextField ->
+                                if (userUpiId.isEmpty()) {
+                                    Text(
+                                        text = "aarav@okicici",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Neutral50
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        )
+                    }
+                }
+
+                // Primary CTA: Verify & Continue
+                BrushedGoldButton(
                     onClick = {
                         val normPhone = normalizeIndianPhone(phoneNumber)
                         if (normPhone == null) {
                             onShowMessage("Enter a valid 10-digit +91 mobile number first")
-                            return@Button
+                            return@BrushedGoldButton
                         }
                         if (userName.isBlank()) {
                             onShowMessage("Enter your full name")
-                            return@Button
+                            return@BrushedGoldButton
                         }
                         isVerifyingOtp = true
                         coroutineScope.launch {
@@ -656,37 +735,27 @@ fun OtpLoginScreen(
                     enabled = !isVerifyingOtp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("verify_continue_button"),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
+                        .testTag("verify_continue_button")
                 ) {
                     if (isVerifyingOtp) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = BrushedGoldOnPrimary,
                             strokeWidth = 2.dp
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Verifying & Linking...",
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = BrushedGoldOnPrimary,
                             maxLines = 1,
                             softWrap = false
                         )
                     } else {
-                        Icon(
-                            imageVector = Icons.Default.VerifiedUser,
-                            contentDescription = "Verify",
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Verify & Continue",
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = BrushedGoldOnPrimary,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -695,41 +764,41 @@ fun OtpLoginScreen(
             }
         }
 
-        // Google Sign-In via Jetpack Credential Manager
+        // Divider: OR INSTANT SIGN-IN
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            HorizontalDivider(modifier = Modifier.weight(1f), thickness = 1.dp, color = TitaniumOutline)
+            Text(
+                text = "OR INSTANT SIGN-IN",
+                style = MaterialTheme.typography.labelSmall,
+                color = HisaabColors.surfaceMuted
+            )
+            HorizontalDivider(modifier = Modifier.weight(1f), thickness = 1.dp, color = TitaniumOutline)
+        }
+
+        // Secondary Card: Google Instant Sign-In (login.html lines 207-220)
         HisaabCard(
             modifier = Modifier.fillMaxWidth(),
-            containerColor = HisaabColors.surfaceContainerLow
+            cornerRadius = 20.dp
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CloudSync,
-                        contentDescription = "Google Sign-In",
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = "Instant Sign-In with Google",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                Text(
-                    text = "Sign in with Google and link your +91 mobile number on the next step to automatically claim any groups or balances friends added for you.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                OutlinedButton(
-                    onClick = {
-                        if (!isGoogleLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(HisaabColors.surfaceElevated)
+                        .border(1.dp, TitaniumOutline, RoundedCornerShape(12.dp))
+                        .clickable(enabled = !isGoogleLoading) {
                             isGoogleLoading = true
                             coroutineScope.launch {
                                 val ok = onGoogleSignInClicked(context) { err ->
@@ -750,52 +819,85 @@ fun OtpLoginScreen(
                                 }
                             }
                         }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
                         .testTag("google_sign_in_button"),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
+                    contentAlignment = Alignment.Center
                 ) {
                     if (isGoogleLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
+                            color = BrushedGoldPrimary,
                             strokeWidth = 2.dp
                         )
                     } else {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = "Google Sign-In",
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Sign in with Google",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.secondary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            GoogleGLogoIcon()
+                            Text(
+                                text = "Sign in with Google",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
+
+                Text(
+                    text = "Auto-links your +91 groups & balances",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = HisaabColors.surfaceMuted,
+                    textAlign = TextAlign.Center
+                )
             }
         }
+    }
+}
 
+@Composable
+private fun IndianFlagEmblem() {
+    Canvas(
+        modifier = Modifier
+            .width(20.dp)
+            .height(14.dp)
+            .clip(RoundedCornerShape(2.dp))
+    ) {
+        val bandH = size.height / 3f
+        drawRect(color = Color(0xFFFF9933), topLeft = Offset(0f, 0f), size = Size(size.width, bandH))
+        drawRect(color = Color.White, topLeft = Offset(0f, bandH), size = Size(size.width, bandH))
+        drawRect(color = Color(0xFF138808), topLeft = Offset(0f, bandH * 2f), size = Size(size.width, bandH))
+        drawCircle(
+            color = Color(0xFF000080),
+            radius = bandH * 0.36f,
+            center = Offset(size.width / 2f, size.height / 2f),
+            style = Stroke(width = 1.dp.toPx())
+        )
+    }
+}
+
+@Composable
+private fun GoogleGLogoIcon() {
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(Color.White),
+        contentAlignment = Alignment.Center
+    ) {
         Text(
-            text = "By continuing, you agree to Hisaab's Terms of Service & Privacy Policy. Built for Indian groups & UPI.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
+            text = "G",
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.ExtraBold,
+                color = Color(0xFF4285F4)
+            )
         )
     }
 }
 
 /**
  * Mandatory Post-Auth Profile Setup (+91 Mobile Number & UPI ID)
- * Triggered right after first Google Sign-In (or when phone/name is missing) so automatic
- * placeholder-to-real account linking (`placeholder_+91XXXXXXXXXX` -> `realUid`) runs immediately.
  */
 @Composable
 fun CompleteProfileSetupScreen(
@@ -811,51 +913,43 @@ fun CompleteProfileSetupScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(ObsidianBackground)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Link,
-                    contentDescription = "Link +91 Account",
-                    tint = MaterialTheme.colorScheme.onPrimary
-                )
-            }
+            BrushedGoldRupeeBadge(size = 44.dp)
             Spacer(modifier = Modifier.width(12.dp))
             Column {
                 Text(
                     text = "Link Your +91 Mobile & UPI",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
                     text = "Auto-claims any groups & splits friends created with your number",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = HisaabColors.surfaceMuted
                 )
             }
         }
 
-        HisaabCard(modifier = Modifier.fillMaxWidth()) {
+        HisaabCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 20.dp,
+            showGoldCornerChamfers = true
+        ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
                     text = "COMPLETE YOUR HISAAB PROFILE",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = HisaabColors.surfaceMuted
                 )
 
                 OutlinedTextField(
@@ -867,7 +961,13 @@ fun CompleteProfileSetupScreen(
                     label = { Text("Your Full Name *") },
                     placeholder = { Text("e.g. Aarav Mehta") },
                     singleLine = true,
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = RecessedSurface,
+                        focusedContainerColor = RecessedSurface,
+                        unfocusedBorderColor = TitaniumOutline,
+                        focusedBorderColor = BrushedGoldPrimary
+                    )
                 )
 
                 Row(
@@ -875,20 +975,21 @@ fun CompleteProfileSetupScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .height(52.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(HisaabColors.surfaceContainerLow)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center
+                    HisaabRecessedWell(
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 15.dp)
                     ) {
-                        Text(
-                            text = "🇮🇳 +91",
-                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = FiraCodeFontFamily),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            IndianFlagEmblem()
+                            Text(
+                                text = "+91",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = RedditMonoFontFamily),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
 
                     OutlinedTextField(
@@ -903,7 +1004,13 @@ fun CompleteProfileSetupScreen(
                         placeholder = { Text("9876543210") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = RecessedSurface,
+                            focusedContainerColor = RecessedSurface,
+                            unfocusedBorderColor = TitaniumOutline,
+                            focusedBorderColor = BrushedGoldPrimary
+                        )
                     )
                 }
 
@@ -916,41 +1023,42 @@ fun CompleteProfileSetupScreen(
                     label = { Text("Your UPI ID (for receiving settlements)") },
                     placeholder = { Text("e.g. aarav@okicici") },
                     singleLine = true,
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = RecessedSurface,
+                        focusedContainerColor = RecessedSurface,
+                        unfocusedBorderColor = TitaniumOutline,
+                        focusedBorderColor = BrushedGoldPrimary
+                    )
                 )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(HisaabColors.surfaceContainerLow)
-                        .padding(12.dp)
-                ) {
+                HisaabRecessedWell(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "When you tap Save & Link below, Hisaab automatically searches all Firestore groups for placeholder_+91${phone.filter { it.isDigit() }} and links your real account while preserving every ₹ of historical balances.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = HisaabColors.surfaceMuted
                     )
                 }
 
-                Button(
+                BrushedGoldButton(
                     onClick = {
                         onCompleteProfile(name, "+91$phone", upiId)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("complete_profile_submit_button"),
-                    shape = RoundedCornerShape(8.dp)
+                        .testTag("complete_profile_submit_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.VerifiedUser,
-                        contentDescription = "Save & Link"
+                        contentDescription = "Save & Link",
+                        tint = BrushedGoldOnPrimary,
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Save Profile & Auto-Link Groups",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = BrushedGoldOnPrimary,
                         maxLines = 1,
                         softWrap = false
                     )

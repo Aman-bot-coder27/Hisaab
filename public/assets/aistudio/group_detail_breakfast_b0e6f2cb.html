@@ -1,0 +1,376 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Group Detail — Breakfast — Hisaab</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0B0D11',
+        'on-background': '#F4F5F8',
+        'surface': '#151820',
+        'on-surface': '#F4F5F8',
+        'surface-recessed': '#0F1218',
+        'on-surface-recessed': '#E0E2ED',
+        'surface-elevated': '#1B1F2A',
+        'on-surface-elevated': '#F4F5F8',
+        'surface-muted': '#949AA8',
+        'specular': '#2C3240',
+        'outline': '#242936',
+        'primary': '#E5A93C',
+        'on-primary': '#1F1400',
+        'primary-container': '#2B2110',
+        'on-primary-container': '#FABC4D',
+        'receivable': '#2CEAA3',
+        'on-receivable': '#002113',
+        'receivable-container': '#0B241C',
+        'on-receivable-container': '#2CEAA3',
+        'payable': '#FF5A65',
+        'on-payable': '#400009',
+        'payable-container': '#2A1217',
+        'on-payable-container': '#FF5A65',
+        'neutral-70': '#A9ABB6',
+        'neutral-50': '#747781',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Reddit Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.15px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Red+Hat+Display:wght@600;700&amp;family=Reddit+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+  <style>
+    .titanium-card {
+      box-shadow: inset 0 1px 0 0 #2C3240, 0 16px 32px -12px rgba(0, 0, 0, 0.72);
+    }
+    .recessed-well {
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+    }
+    .btn-gold-sheen {
+      background: linear-gradient(180deg, #F0B94E 0%, #D99B2B 100%);
+      box-shadow: inset 0 1px 0 0 rgba(255, 240, 200, 0.45), 0 10px 24px -8px rgba(229, 169, 60, 0.35);
+    }
+    .btn-titanium-outline {
+      box-shadow: inset 0 1px 0 0 #2C3240, 0 8px 20px -8px rgba(0, 0, 0, 0.65);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary selection:text-on-primary">
+
+  <div class="min-h-[884px] w-full max-w-md mx-auto flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Contextual Header -->
+    <header class="px-page-margin pt-gutter-xl pb-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-md min-w-0">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back to Groups" class="btn-titanium-outline inline-flex items-center justify-center w-10 h-10 rounded-md bg-surface border border-outline text-on-surface hover:bg-surface-elevated transition-transform duration-state-change ease-state-change active:scale-[0.98] shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </button>
+        <h1 data-design-text-token="title-lg" class="font-headline text-title-lg text-on-background truncate">Breakfast (2 members)</h1>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm shrink-0">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Buddy AI" class="btn-titanium-outline inline-flex items-center justify-center w-10 h-10 rounded-md bg-surface border border-outline text-primary hover:bg-surface-elevated transition-transform duration-state-change ease-state-change active:scale-[0.98]">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">auto_awesome</span>
+        </button>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Group Settings" class="btn-titanium-outline inline-flex items-center justify-center w-10 h-10 rounded-md bg-surface border border-outline text-on-surface hover:bg-surface-elevated transition-transform duration-state-change ease-state-change active:scale-[0.98]">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="px-page-margin pt-gutter-sm pb-28 flex flex-col gap-gutter-lg flex-1">
+
+      <!-- Top Summary Card -->
+      <section aria-label="Group Financial Summary">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="titanium-card w-full bg-surface border border-outline rounded-xl p-gutter-lg flex flex-col gap-gutter-lg">
+          <!-- Three Compact Recessed Titanium Tiles -->
+          <div class="grid grid-cols-3 gap-gutter-sm">
+            <div class="recessed-well bg-surface-recessed border border-outline rounded-md p-gutter-sm flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted uppercase whitespace-nowrap">MILNA HAI</span>
+              <span data-design-text-token="label-lg" class="font-headline text-label-lg text-receivable tabular-nums whitespace-nowrap">+₹55.55 L</span>
+            </div>
+            <div class="recessed-well bg-surface-recessed border border-outline rounded-md p-gutter-sm flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted uppercase whitespace-nowrap">DENA HAI</span>
+              <span data-design-text-token="label-lg" class="font-headline text-label-lg text-surface-muted tabular-nums whitespace-nowrap">-₹0</span>
+            </div>
+            <div class="recessed-well bg-surface-recessed border border-outline rounded-md p-gutter-sm flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted uppercase whitespace-nowrap">TOTAL SPEND</span>
+              <span data-design-text-token="label-lg" class="font-headline text-label-lg text-on-surface tabular-nums whitespace-nowrap">₹1.11 Cr</span>
+            </div>
+          </div>
+
+          <!-- Member Avatars + Add Member Pill -->
+          <div class="flex items-center justify-between gap-gutter-md pt-gutter-xs border-t border-outline">
+            <div class="flex items-center gap-gutter-sm">
+              <div class="flex items-center -space-x-2">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrBPFGiUf4szdH9NXegfjwkhOBTytHhKz0RPYkiIIHPO9b3y2Jli4IPipTM_zrdTyg5sVtnGYHOwci5X0-N7F99DC-W4epfc_Y3BVm66nuw0LSWjqfJkUbJSdLF4wYYWxDg9Oz6TQpAx8ezL9OhlAPe9ucIKAhHa2wl6KmoEfA5ciWYflvPheWco5bibgrfuuEYdwfIPCAEGFwMAOxDjyOzV4yT8i-qtJX07tbcA-ve_J3WM_Q" alt="Aman Hussain" class="w-8 h-8 rounded-full object-cover ring-2 ring-primary">
+                <span class="w-8 h-8 rounded-full bg-surface-elevated border border-outline flex items-center justify-center font-label text-label-md text-on-surface ring-2 ring-surface">G</span>
+              </div>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted">Aman, Ganesh</span>
+            </div>
+
+            <button data-component-id="button-pill-sm" data-component-type="button" data-component-variant="pill" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-elevated border border-outline text-primary hover:bg-surface-recessed transition-colors duration-state-change ease-state-change whitespace-nowrap">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Add Member</span>
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <!-- Highlighted Amber Verification Card -->
+      <section aria-label="Pending Payment Verification">
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="titanium-card w-full bg-primary-container border border-primary/40 rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
+          <div class="flex items-start gap-gutter-md">
+            <div class="w-9 h-9 rounded-md bg-surface border border-primary/40 flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">verified_user</span>
+            </div>
+            <div class="flex flex-col gap-gutter-xs">
+              <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-primary-container">Pending Payment Verification</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface tabular-nums">Ganesh Meghwal claims ₹3,181 paid via Cash</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-gutter-sm">
+            <button type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2.5 rounded-md bg-receivable text-on-receivable font-label transition-transform duration-state-change ease-state-change active:scale-[0.98] hover:brightness-105 whitespace-nowrap">
+              <span class="material-symbols-outlined text-[16px] text-on-receivable" aria-hidden="true">check</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-receivable">Verify &amp; Approve</span>
+            </button>
+            <button type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2.5 rounded-md bg-payable-container border border-payable/40 text-payable font-label transition-transform duration-state-change ease-state-change active:scale-[0.98] hover:brightness-110 whitespace-nowrap">
+              <span class="material-symbols-outlined text-[16px] text-payable" aria-hidden="true">close</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-payable">Dispute</span>
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <!-- Segmented Tabs -->
+      <section aria-label="Group Details" class="flex flex-col gap-gutter-md">
+        <div class="grid grid-cols-2 gap-gutter-sm p-gutter-xs rounded-lg bg-surface-recessed border border-outline" role="tablist" aria-label="Group views">
+          <button type="button" role="tab" aria-selected="true" data-tab="expenses" class="seg-tab btn-gold-sheen py-2.5 px-gutter-md rounded-md bg-primary text-on-primary text-center transition-transform duration-state-change ease-state-change active:scale-[0.98]">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-primary tabular-nums">Expenses (5)</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" data-tab="balances" class="seg-tab py-2.5 px-gutter-md rounded-md text-surface-muted hover:text-on-surface text-center transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Balances</span>
+          </button>
+        </div>
+
+        <!-- Expenses Tab Panel -->
+        <div id="panel-expenses" role="tabpanel" class="flex flex-col gap-gutter-md">
+          <!-- Expense 1 -->
+          <article data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="titanium-card w-full bg-surface border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-10 h-10 rounded-md bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">restaurant</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Food Expense</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted tabular-nums">Paid by Aap (₹99,999)</p>
+              </div>
+            </div>
+            <div class="flex flex-col items-end gap-gutter-xs shrink-0">
+              <span data-design-text-token="title-md" class="font-headline text-title-md text-receivable tabular-nums">+₹49,999</span>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-receivable-container text-on-receivable-container">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-receivable-container">✓ Settled</span>
+              </span>
+            </div>
+          </article>
+
+          <!-- Expense 2 -->
+          <article data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="titanium-card w-full bg-surface border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-10 h-10 rounded-md bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">restaurant</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Filter Coffee &amp; Dosa</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted tabular-nums">Paid by Aap (₹1,240)</p>
+              </div>
+            </div>
+            <div class="flex flex-col items-end gap-gutter-xs shrink-0">
+              <span data-design-text-token="title-md" class="font-headline text-title-md text-receivable tabular-nums">+₹620</span>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-receivable-container text-on-receivable-container">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-receivable-container">✓ Settled</span>
+              </span>
+            </div>
+          </article>
+
+          <!-- Expense 3 -->
+          <article data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="titanium-card w-full bg-surface border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-10 h-10 rounded-md bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">restaurant</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Chai &amp; Poha</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted tabular-nums">Paid by Ganesh (₹480)</p>
+              </div>
+            </div>
+            <div class="flex flex-col items-end gap-gutter-xs shrink-0">
+              <span data-design-text-token="title-md" class="font-headline text-title-md text-payable tabular-nums">-₹240</span>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-receivable-container text-on-receivable-container">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-receivable-container">✓ Settled</span>
+              </span>
+            </div>
+          </article>
+
+          <!-- Expense 4 -->
+          <article data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="titanium-card w-full bg-surface border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-10 h-10 rounded-md bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">restaurant</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Weekend Brunch</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted tabular-nums">Paid by Aap (₹4,200)</p>
+              </div>
+            </div>
+            <div class="flex flex-col items-end gap-gutter-xs shrink-0">
+              <span data-design-text-token="title-md" class="font-headline text-title-md text-receivable tabular-nums">+₹2,100</span>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-receivable-container text-on-receivable-container">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-receivable-container">✓ Settled</span>
+              </span>
+            </div>
+          </article>
+
+          <!-- Expense 5 -->
+          <article data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="titanium-card w-full bg-surface border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-10 h-10 rounded-md bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">restaurant</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Bakery &amp; Cold Brew</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted tabular-nums">Paid by Aap (₹1,840)</p>
+              </div>
+            </div>
+            <div class="flex flex-col items-end gap-gutter-xs shrink-0">
+              <span data-design-text-token="title-md" class="font-headline text-title-md text-receivable tabular-nums">+₹920</span>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-receivable-container text-on-receivable-container">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-receivable-container">✓ Settled</span>
+              </span>
+            </div>
+          </article>
+        </div>
+
+        <!-- Balances Tab Panel (Hidden by Default) -->
+        <div id="panel-balances" role="tabpanel" class="hidden flex-col gap-gutter-md">
+          <article class="titanium-card w-full bg-surface border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md">
+              <span class="w-10 h-10 rounded-full bg-surface-elevated border border-outline flex items-center justify-center font-label text-label-lg text-on-surface">G</span>
+              <div class="flex flex-col gap-gutter-xs">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Ganesh Meghwal</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted">Owes you</p>
+              </div>
+            </div>
+            <span data-design-text-token="title-md" class="font-headline text-title-md text-receivable tabular-nums">+₹55.55 L</span>
+          </article>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Action Bar -->
+    <footer class="fixed bottom-0 inset-x-0 z-20 max-w-md mx-auto bg-background/90 backdrop-blur-md border-t border-outline px-page-margin py-gutter-md">
+      <div class="grid grid-cols-2 gap-gutter-md">
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="btn-titanium-outline w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-3.5 rounded-md bg-surface border border-outline text-on-surface font-label transition-transform duration-state-change ease-state-change active:scale-[0.98] hover:bg-surface-elevated">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Chukayein</span>
+        </button>
+
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="btn-gold-sheen w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-3.5 rounded-md bg-primary text-on-primary font-label transition-transform duration-state-change ease-state-change active:scale-[0.98] hover:brightness-105">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-primary">+ Kharch Jodein</span>
+        </button>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('.seg-tab'));
+      var expensesPanel = document.getElementById('panel-expenses');
+      var balancesPanel = document.getElementById('panel-balances');
+
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var target = tab.getAttribute('data-tab');
+          tabs.forEach(function (t) {
+            var isActive = t === tab;
+            t.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            t.classList.toggle('btn-gold-sheen', isActive);
+            t.classList.toggle('bg-primary', isActive);
+            t.classList.toggle('text-on-primary', isActive);
+            t.classList.toggle('text-surface-muted', !isActive);
+            var span = t.querySelector('span');
+            if (span) {
+              span.classList.toggle('text-on-primary', isActive);
+            }
+          });
+          if (expensesPanel && balancesPanel) {
+            expensesPanel.classList.toggle('hidden', target !== 'expenses');
+            expensesPanel.classList.toggle('flex', target === 'expenses');
+            balancesPanel.classList.toggle('hidden', target !== 'balances');
+            balancesPanel.classList.toggle('flex', target === 'balances');
+          }
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

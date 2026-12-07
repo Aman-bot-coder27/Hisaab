@@ -1,12 +1,10 @@
 package com.example.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -30,56 +28,19 @@ data class HisaabSemanticColors(
 
 val LocalHisaabColors = staticCompositionLocalOf {
     HisaabSemanticColors(
-        success = HisaabSuccess,
-        onSuccess = HisaabOnSuccess,
-        successContainer = HisaabSuccessContainer,
-        onSuccessContainer = HisaabOnSuccessContainer,
-        warning = HisaabWarning,
-        onWarning = HisaabOnWarning,
-        warningContainer = HisaabWarningContainer,
-        onWarningContainer = HisaabOnWarningContainer,
-        isDark = false
+        success = MintEmeraldReceivable,
+        onSuccess = MintEmeraldOnReceivable,
+        successContainer = MintEmeraldContainer,
+        onSuccessContainer = MintEmeraldOnContainer,
+        warning = BrushedGoldPrimary,
+        onWarning = BrushedGoldOnPrimary,
+        warningContainer = BrushedGoldContainer,
+        onWarningContainer = BrushedGoldOnContainer,
+        isDark = true
     )
 }
 
-private val HisaabLightColorScheme = lightColorScheme(
-    primary = LightPrimary,
-    onPrimary = LightOnPrimary,
-    primaryContainer = LightPrimaryContainer,
-    onPrimaryContainer = LightOnPrimaryContainer,
-    secondary = LightSecondary,
-    onSecondary = LightOnSecondary,
-    secondaryContainer = LightSecondaryContainer,
-    onSecondaryContainer = LightOnSecondaryContainer,
-    tertiary = LightTertiary,
-    onTertiary = LightOnTertiary,
-    tertiaryContainer = LightTertiaryContainer,
-    onTertiaryContainer = LightOnTertiaryContainer,
-    error = LightError,
-    onError = LightOnError,
-    errorContainer = LightErrorContainer,
-    onErrorContainer = LightOnErrorContainer,
-    background = LightBackground,
-    onBackground = LightOnBackground,
-    surface = LightSurface,
-    onSurface = LightOnSurface,
-    surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = LightOnSurfaceVariant,
-    surfaceDim = LightSurfaceDim,
-    surfaceBright = LightSurfaceBright,
-    surfaceContainerLowest = LightSurfaceContainerLowest,
-    surfaceContainerLow = LightSurfaceContainerLow,
-    surfaceContainer = LightSurfaceContainer,
-    surfaceContainerHigh = LightSurfaceContainerHigh,
-    surfaceContainerHighest = LightSurfaceContainerHighest,
-    outline = LightOutline,
-    outlineVariant = LightOutlineVariant,
-    inverseSurface = LightInverseSurface,
-    inverseOnSurface = LightInverseOnSurface,
-    inversePrimary = LightInversePrimary
-)
-
-private val HisaabDarkColorScheme = darkColorScheme(
+private val HisaabObsidianColorScheme = darkColorScheme(
     primary = DarkPrimary,
     onPrimary = DarkOnPrimary,
     primaryContainer = DarkPrimaryContainer,
@@ -117,66 +78,44 @@ private val HisaabDarkColorScheme = darkColorScheme(
 )
 
 val HisaabShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(16.dp)
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(20.dp)
 )
 
 @Composable
 fun HisaabTheme(
-    themeMode: String = "LIGHT", // "LIGHT", "DARK", "SYSTEM"
+    themeMode: String = "DARK", // Tactile Obsidian & Brushed Gold
     content: @Composable () -> Unit
 ) {
-    val systemDark = isSystemInDarkTheme()
-    val darkTheme = when (themeMode) {
-        "DARK" -> true
-        "SYSTEM" -> systemDark
-        else -> false
-    }
-
-    val colorScheme = if (darkTheme) HisaabDarkColorScheme else HisaabLightColorScheme
-    val semanticColors = if (darkTheme) {
-        HisaabSemanticColors(
-            success = Color(0xFF4ADE80),
-            onSuccess = Color(0xFF052E16),
-            successContainer = Color(0xFF14532D),
-            onSuccessContainer = Color(0xFFDCFCE7),
-            warning = Color(0xFFFBBF24),
-            onWarning = Color(0xFF451A03),
-            warningContainer = Color(0xFF78350F),
-            onWarningContainer = Color(0xFFFEF3C7),
-            isDark = true
-        )
-    } else {
-        HisaabSemanticColors(
-            success = HisaabSuccess,
-            onSuccess = HisaabOnSuccess,
-            successContainer = HisaabSuccessContainer,
-            onSuccessContainer = HisaabOnSuccessContainer,
-            warning = HisaabWarning,
-            onWarning = HisaabOnWarning,
-            warningContainer = HisaabWarningContainer,
-            onWarningContainer = HisaabOnWarningContainer,
-            isDark = false
-        )
-    }
+    val semanticColors = HisaabSemanticColors(
+        success = MintEmeraldReceivable,
+        onSuccess = MintEmeraldOnReceivable,
+        successContainer = MintEmeraldContainer,
+        onSuccessContainer = MintEmeraldOnContainer,
+        warning = BrushedGoldPrimary,
+        onWarning = BrushedGoldOnPrimary,
+        warningContainer = BrushedGoldContainer,
+        onWarningContainer = BrushedGoldOnContainer,
+        isDark = true
+    )
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
-                WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !darkTheme
+                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
+                WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = false
             }
         }
     }
 
     CompositionLocalProvider(LocalHisaabColors provides semanticColors) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = HisaabObsidianColorScheme,
             typography = Typography,
             shapes = HisaabShapes,
             content = content
@@ -190,28 +129,70 @@ fun HisaabTheme(
     content: @Composable () -> Unit
 ) {
     HisaabTheme(
-        themeMode = if (darkTheme) "DARK" else "LIGHT",
+        themeMode = if (darkTheme) "DARK" else "DARK",
         content = content
     )
 }
 
 object HisaabColors {
+    val background: Color
+        @Composable get() = ObsidianBackground
+    val surface: Color
+        @Composable get() = TitaniumSurface
+    val onSurface: Color
+        @Composable get() = DarkOnSurface
+    val surfaceRecessed: Color
+        @Composable get() = RecessedSurface
+    val surfaceElevated: Color
+        @Composable get() = ElevatedSurface
+    val surfaceMuted: Color
+        @Composable get() = MutedText
+    val specular: Color
+        @Composable get() = SpecularHighlight
+    val outline: Color
+        @Composable get() = TitaniumOutline
+    val primary: Color
+        @Composable get() = BrushedGoldPrimary
+    val onPrimary: Color
+        @Composable get() = BrushedGoldOnPrimary
+    val primaryContainer: Color
+        @Composable get() = BrushedGoldContainer
+    val onPrimaryContainer: Color
+        @Composable get() = BrushedGoldOnContainer
+    val receivable: Color
+        @Composable get() = MintEmeraldReceivable
+    val onReceivable: Color
+        @Composable get() = MintEmeraldOnReceivable
+    val receivableContainer: Color
+        @Composable get() = MintEmeraldContainer
+    val payable: Color
+        @Composable get() = CoralRedPayable
+    val onPayable: Color
+        @Composable get() = CoralRedOnPayable
+    val payableContainer: Color
+        @Composable get() = CoralRedContainer
+
+    // Standard M3 container accessors mapped to Tactile Obsidian tokens
     val surfaceContainerLowest: Color
-        @Composable get() = MaterialTheme.colorScheme.surfaceContainerLowest
+        @Composable get() = TitaniumSurface
     val surfaceContainerLow: Color
-        @Composable get() = MaterialTheme.colorScheme.surfaceContainerLow
+        @Composable get() = RecessedSurface
     val surfaceContainer: Color
-        @Composable get() = MaterialTheme.colorScheme.surfaceContainer
+        @Composable get() = TitaniumSurface
     val surfaceContainerHigh: Color
-        @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh
+        @Composable get() = ElevatedSurface
     val surfaceContainerHighest: Color
-        @Composable get() = MaterialTheme.colorScheme.surfaceContainerHighest
+        @Composable get() = ElevatedSurface
     val success: Color
         @Composable get() = LocalHisaabColors.current.success
+    val onSuccess: Color
+        @Composable get() = LocalHisaabColors.current.onSuccess
     val successContainer: Color
         @Composable get() = LocalHisaabColors.current.successContainer
     val warning: Color
         @Composable get() = LocalHisaabColors.current.warning
+    val onWarning: Color
+        @Composable get() = LocalHisaabColors.current.onWarning
     val warningContainer: Color
         @Composable get() = LocalHisaabColors.current.warningContainer
     val error: Color
@@ -219,4 +200,3 @@ object HisaabColors {
     val errorContainer: Color
         @Composable get() = MaterialTheme.colorScheme.errorContainer
 }
-

@@ -119,7 +119,7 @@ service cloud.firestore {
         data.referenceId is string && data.referenceId.size() > 0 && data.referenceId.size() <= 80 &&
         data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 100 &&
         data.settledAt is int && data.settledAt >= 0 &&
-        (!('status' in data) || (data.status is string && data.status in ['VERIFIED', 'PENDING_VERIFICATION', 'DISPUTED'])) &&
+        (!('status' in data) || (data.status is string && data.status in ['VERIFIED', 'PENDING_VERIFICATION', 'DISPUTED', 'UNVERIFIED_PLACEHOLDER', 'DISMISSED'])) &&
         (!('expenseId' in data) || (data.expenseId is string && data.expenseId.size() <= 128));
     }
 

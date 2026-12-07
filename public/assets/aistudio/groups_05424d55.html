@@ -1,0 +1,377 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Groups — Hisaab</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0B0D11',
+        'on-background': '#F4F5F8',
+        'surface': '#151820',
+        'on-surface': '#F4F5F8',
+        'surface-recessed': '#0F1218',
+        'on-surface-recessed': '#E0E2ED',
+        'surface-elevated': '#1B1F2A',
+        'on-surface-elevated': '#F4F5F8',
+        'surface-muted': '#949AA8',
+        'specular': '#2C3240',
+        'outline': '#242936',
+        'primary': '#E5A93C',
+        'on-primary': '#1F1400',
+        'primary-container': '#2B2110',
+        'on-primary-container': '#FABC4D',
+        'receivable': '#2CEAA3',
+        'on-receivable': '#002113',
+        'receivable-container': '#0B241C',
+        'on-receivable-container': '#2CEAA3',
+        'payable': '#FF5A65',
+        'on-payable': '#400009',
+        'payable-container': '#2A1217',
+        'on-payable-container': '#FF5A65',
+        'neutral-70': '#A9ABB6',
+        'neutral-50': '#747781',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Reddit Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.15px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Red+Hat+Display:wght@600;700&amp;family=Reddit+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+  <style>
+    .titanium-card {
+      box-shadow: inset 0 1px 0 0 #2C3240, 0 16px 32px -12px rgba(0, 0, 0, 0.72);
+    }
+    .recessed-well {
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+    }
+    .btn-gold-sheen {
+      background: linear-gradient(180deg, #F0B94E 0%, #D99B2B 100%);
+      box-shadow: inset 0 1px 0 0 rgba(255, 240, 200, 0.45), 0 12px 28px -6px rgba(229, 169, 60, 0.38), 0 12px 24px -8px rgba(0, 0, 0, 0.85);
+    }
+    .badge-gold-sheen {
+      background: linear-gradient(145deg, #F2BE54 0%, #D49424 100%);
+      box-shadow: inset 0 1px 0 0 rgba(255, 244, 214, 0.55);
+    }
+    .btn-titanium-outline {
+      box-shadow: inset 0 1px 0 0 #2C3240, 0 8px 20px -8px rgba(0, 0, 0, 0.65);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary selection:text-on-primary">
+
+  <div class="min-h-[884px] w-full max-w-md mx-auto flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Bar -->
+    <header class="px-page-margin pt-gutter-xl pb-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="badge-gold-sheen w-8 h-8 rounded-md flex items-center justify-center border border-primary/40 shrink-0" aria-hidden="true">
+          <span data-design-text-token="title-md" class="font-display text-title-md text-on-primary leading-none">₹</span>
+        </div>
+        <span data-design-text-token="title-lg" class="font-headline text-title-lg text-on-background">Hisaab</span>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <button data-component-id="button-pill-sm" data-component-type="button" data-component-variant="pill" type="button" class="btn-gold-sheen inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full bg-primary text-on-primary transition-transform duration-state-change ease-state-change active:scale-[0.98] hover:brightness-105 whitespace-nowrap">
+          <span class="material-symbols-outlined text-[16px] text-on-primary" aria-hidden="true">add</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-primary">Buddy AI</span>
+        </button>
+
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Notifications" class="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface border border-outline text-on-surface hover:bg-surface-elevated transition-transform duration-state-change ease-state-change active:scale-[0.98]">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+          <span class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-primary ring-2 ring-surface" aria-hidden="true"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="px-page-margin pt-gutter-sm pb-36 flex flex-col gap-gutter-xl flex-1">
+
+      <!-- Hero Summary Card -->
+      <section aria-label="Groups Balance Summary">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="titanium-card relative w-full bg-surface border border-outline rounded-xl p-gutter-xl flex flex-col gap-gutter-lg overflow-hidden">
+          <span class="pointer-events-none absolute top-0 left-0 w-4 h-4 border-t border-l border-primary/60 rounded-tl-xl" aria-hidden="true"></span>
+          <span class="pointer-events-none absolute top-0 right-0 w-4 h-4 border-t border-r border-primary/60 rounded-tr-xl" aria-hidden="true"></span>
+
+          <div class="flex items-start justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted uppercase tracking-wider">TOTAL GROUP BALANCE</span>
+              <p data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-on-surface tabular-nums">+₹55.55 L</p>
+            </div>
+            <span class="inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-receivable-container border border-receivable/30 text-on-receivable-container shrink-0">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-receivable-container">Aapko Milna Hai</span>
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-gutter-md">
+            <div class="recessed-well bg-surface-recessed border border-outline rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted">Aapko Milna Hai</span>
+              <span data-design-text-token="title-md" class="font-headline text-title-md text-receivable tabular-nums">+₹55.55 L</span>
+            </div>
+            <div class="recessed-well bg-surface-recessed border border-outline rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted">Aapko Dena Hai</span>
+              <span data-design-text-token="title-md" class="font-headline text-title-md text-payable tabular-nums">-₹50,000</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Quick Join Row -->
+      <section aria-label="Join or Search Groups" class="flex flex-col gap-gutter-md">
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="btn-titanium-outline w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-md bg-surface border border-outline text-on-surface hover:bg-surface-elevated transition-transform duration-state-change ease-state-change active:scale-[0.98]">
+          <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">qr_code_2</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Join via 6-Digit Invite Code</span>
+        </button>
+
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="w-full">
+          <span class="sr-only">Search groups</span>
+          <div class="recessed-well flex items-center gap-gutter-sm bg-surface-recessed border border-outline rounded-md px-gutter-md py-gutter-md focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-colors duration-state-change ease-state-change">
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-surface-muted">search</span>
+            <input id="group-search" type="search" placeholder="Search groups..." class="w-full bg-transparent border-none p-0 font-body text-body-md text-on-surface-recessed placeholder:text-neutral-50 focus:ring-0 focus:outline-none">
+          </div>
+        </label>
+      </section>
+
+      <!-- Filter Tabs -->
+      <section aria-label="Filter Groups" class="flex flex-col gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm" role="tablist" aria-label="Group settlement status">
+          <button type="button" role="tab" aria-selected="true" data-filter="all" class="filter-tab btn-gold-sheen px-gutter-lg py-gutter-sm rounded-full bg-primary text-on-primary transition-transform duration-state-change ease-state-change active:scale-[0.98] whitespace-nowrap">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-primary tabular-nums">All (3)</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" data-filter="unsettled" class="filter-tab px-gutter-lg py-gutter-sm rounded-full bg-surface border border-outline text-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change whitespace-nowrap">
+            <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">Unsettled (3)</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" data-filter="settled" class="filter-tab px-gutter-lg py-gutter-sm rounded-full bg-surface border border-outline text-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change whitespace-nowrap">
+            <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">Settled (0)</span>
+          </button>
+        </div>
+
+        <!-- Group Cards List -->
+        <div id="groups-list" class="flex flex-col gap-gutter-md">
+
+          <!-- Group 1: Breakfast -->
+          <a href="#group-breakfast" data-status="unsettled" data-name="breakfast" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="group-card titanium-card w-full bg-surface border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md transition-transform duration-state-change ease-state-change hover:bg-surface-elevated active:scale-[0.98]">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-11 h-11 rounded-md bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px] text-primary" aria-hidden="true">local_cafe</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Breakfast</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted tabular-nums">2 members · Total ₹6,362</p>
+                <div class="flex items-center -space-x-1.5 pt-gutter-xs" aria-label="Group members">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrBPFGiUf4szdH9NXegfjwkhOBTytHhKz0RPYkiIIHPO9b3y2Jli4IPipTM_zrdTyg5sVtnGYHOwci5X0-N7F99DC-W4epfc_Y3BVm66nuw0LSWjqfJkUbJSdLF4wYYWxDg9Oz6TQpAx8ezL9OhlAPe9ucIKAhHa2wl6KmoEfA5ciWYflvPheWco5bibgrfuuEYdwfIPCAEGFwMAOxDjyOzV4yT8i-qtJX07tbcA-ve_J3WM_Q" alt="Aman Hussain" class="w-5 h-5 rounded-full object-cover ring-1 ring-primary">
+                  <span class="w-5 h-5 rounded-full bg-surface-elevated border border-outline flex items-center justify-center font-label text-label-sm text-on-surface">G</span>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-col items-end shrink-0">
+              <span data-design-text-token="title-md" class="font-headline text-title-md text-receivable tabular-nums">+₹3,181</span>
+            </div>
+          </a>
+
+          <!-- Group 2: Goa Villa Weekend -->
+          <a href="#group-goa" data-status="unsettled" data-name="goa villa weekend" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="group-card titanium-card w-full bg-surface border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md transition-transform duration-state-change ease-state-change hover:bg-surface-elevated active:scale-[0.98]">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-11 h-11 rounded-md bg-surface-recessed border border-outline flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px] text-primary" aria-hidden="true">villa</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Goa Villa Weekend</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted tabular-nums">5 members · Total ₹48,200</p>
+                <div class="flex items-center -space-x-1.5 pt-gutter-xs" aria-label="Group members">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrBPFGiUf4szdH9NXegfjwkhOBTytHhKz0RPYkiIIHPO9b3y2Jli4IPipTM_zrdTyg5sVtnGYHOwci5X0-N7F99DC-W4epfc_Y3BVm66nuw0LSWjqfJkUbJSdLF4wYYWxDg9Oz6TQpAx8ezL9OhlAPe9ucIKAhHa2wl6KmoEfA5ciWYflvPheWco5bibgrfuuEYdwfIPCAEGFwMAOxDjyOzV4yT8i-qtJX07tbcA-ve_J3WM_Q" alt="Aman Hussain" class="w-5 h-5 rounded-full object-cover ring-1 ring-primary">
+                  <span class="w-5 h-5 rounded-full bg-surface-elevated border border-outline flex items-center justify-center font-label text-label-sm text-on-surface">R</span>
+                  <span class="w-5 h-5 rounded-full bg-surface-elevated border border-outline flex items-center justify-center font-label text-label-sm text-on-surface">S</span>
+                  <span class="w-5 h-5 rounded-full bg-surface-recessed border border-outline flex items-center justify-center font-label text-label-sm text-surface-muted">+2</span>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-col items-end shrink-0">
+              <span data-design-text-token="title-md" class="font-headline text-title-md text-receivable tabular-nums">+₹19,280</span>
+            </div>
+          </a>
+
+          <!-- Group 3: Flat 4B Rent & WiFi -->
+          <a href="#group-flat4b" data-status="unsettled" data-name="flat 4b rent &amp; wifi" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="group-card titanium-card w-full bg-surface border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md transition-transform duration-state-change ease-state-change hover:bg-surface-elevated active:scale-[0.98]">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <div class="w-11 h-11 rounded-md bg-surface-recessed border border-outline flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px] text-neutral-70" aria-hidden="true">home_work</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Flat 4B Rent &amp; WiFi</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted tabular-nums">3 members · Total ₹1,50,000</p>
+                <div class="flex items-center -space-x-1.5 pt-gutter-xs" aria-label="Group members">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrBPFGiUf4szdH9NXegfjwkhOBTytHhKz0RPYkiIIHPO9b3y2Jli4IPipTM_zrdTyg5sVtnGYHOwci5X0-N7F99DC-W4epfc_Y3BVm66nuw0LSWjqfJkUbJSdLF4wYYWxDg9Oz6TQpAx8ezL9OhlAPe9ucIKAhHa2wl6KmoEfA5ciWYflvPheWco5bibgrfuuEYdwfIPCAEGFwMAOxDjyOzV4yT8i-qtJX07tbcA-ve_J3WM_Q" alt="Aman Hussain" class="w-5 h-5 rounded-full object-cover ring-1 ring-primary">
+                  <span class="w-5 h-5 rounded-full bg-surface-elevated border border-outline flex items-center justify-center font-label text-label-sm text-on-surface">K</span>
+                  <span class="w-5 h-5 rounded-full bg-surface-elevated border border-outline flex items-center justify-center font-label text-label-sm text-on-surface">V</span>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-col items-end shrink-0">
+              <span data-design-text-token="title-md" class="font-headline text-title-md text-payable tabular-nums">-₹50,000</span>
+            </div>
+          </a>
+
+          <!-- Empty State for Settled (0) -->
+          <div id="settled-empty" class="hidden titanium-card w-full bg-surface border border-outline rounded-lg p-gutter-xl text-center flex-col items-center gap-gutter-xs">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">No settled groups yet</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted">Groups with zero pending balances appear here.</span>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Floating "+ New Group" Brushed-Gold Pill -->
+    <div class="fixed bottom-20 left-1/2 -translate-x-1/2 z-30">
+      <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="btn-gold-sheen inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-3 rounded-full bg-primary text-on-primary transition-transform duration-state-change ease-state-change active:scale-[0.98] hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap">
+        <span class="material-symbols-outlined text-[20px] text-on-primary" aria-hidden="true">add</span>
+        <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-primary">New Group</span>
+      </button>
+    </div>
+
+    <!-- Frosted Dark Bottom Navigation Bar -->
+    <nav aria-label="Primary Navigation" class="fixed bottom-0 inset-x-0 z-20 max-w-md mx-auto bg-background/90 backdrop-blur-md border-t border-outline px-gutter-md py-gutter-sm">
+      <ul class="grid grid-cols-4 items-center">
+        <li>
+          <a href="#home" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted">Home</span>
+          </a>
+        </li>
+        <li>
+          <a href="#groups" aria-current="page" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-primary">
+            <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">group</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Groups</span>
+          </a>
+        </li>
+        <li>
+          <a href="#activity" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">receipt_long</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted">Activity</span>
+          </a>
+        </li>
+        <li>
+          <a href="#profile" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">person</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted">Profile</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('.filter-tab'));
+      var cards = Array.prototype.slice.call(document.querySelectorAll('.group-card'));
+      var emptyEl = document.getElementById('settled-empty');
+      var searchInput = document.getElementById('group-search');
+      var activeFilter = 'all';
+
+      function applyFilter() {
+        var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+        var visibleCount = 0;
+        cards.forEach(function (card) {
+          var status = card.getAttribute('data-status');
+          var name = card.getAttribute('data-name') || '';
+          var matchesTab = activeFilter === 'all' || status === activeFilter;
+          var matchesQuery = !q || name.indexOf(q) !== -1;
+          var show = matchesTab && matchesQuery;
+          card.classList.toggle('hidden', !show);
+          if (show) visibleCount++;
+        });
+        if (emptyEl) {
+          emptyEl.classList.toggle('hidden', visibleCount > 0);
+          emptyEl.classList.toggle('flex', visibleCount === 0);
+        }
+      }
+
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          activeFilter = tab.getAttribute('data-filter');
+          tabs.forEach(function (t) {
+            var isActive = t === tab;
+            t.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            t.classList.toggle('btn-gold-sheen', isActive);
+            t.classList.toggle('bg-primary', isActive);
+            t.classList.toggle('text-on-primary', isActive);
+            t.classList.toggle('bg-surface', !isActive);
+            t.classList.toggle('border', !isActive);
+            t.classList.toggle('border-outline', !isActive);
+            t.classList.toggle('text-surface-muted', !isActive);
+            var span = t.querySelector('span');
+            if (span) {
+              span.classList.toggle('text-on-primary', isActive);
+            }
+          });
+          applyFilter();
+        });
+      });
+
+      if (searchInput) {
+        searchInput.addEventListener('input', applyFilter);
+      }
+    })();
+  </script>
+
+
+</body></html>

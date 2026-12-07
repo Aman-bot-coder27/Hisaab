@@ -2,93 +2,130 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Semantic Status Colors (Shared across modes with dark-aware variants)
-val HisaabSuccess = Color(0xFF15803D)
-val HisaabOnSuccess = Color(0xFFFFFFFF)
-val HisaabSuccessContainer = Color(0xFFDCFCE7)
-val HisaabOnSuccessContainer = Color(0xFF14532D)
+// ============================================================================
+// Hisaab — Tactile Obsidian & Brushed Gold Design System Tokens (DESIGN.md)
+// ============================================================================
 
-val HisaabWarning = Color(0xFFB45309)
-val HisaabOnWarning = Color(0xFFFFFFFF)
-val HisaabWarningContainer = Color(0xFFFEF3C7)
-val HisaabOnWarningContainer = Color(0xFF78350F)
+val ObsidianBackground = Color(0xFF0B0D11)
+val ObsidianOnBackground = Color(0xFFF4F5F8)
 
-// Light Palette ("Sunlit Terracotta & Coastal Teal")
-val LightPrimary = Color(0xFF9B2F00)
-val LightOnPrimary = Color(0xFFFFFFFF)
-val LightPrimaryContainer = Color(0xFFC2410C)
-val LightOnPrimaryContainer = Color(0xFFFFECE7)
+val TitaniumSurface = Color(0xFF151820)
+val TitaniumOnSurface = Color(0xFFF4F5F8)
 
-val LightSecondary = Color(0xFF006A61)
-val LightOnSecondary = Color(0xFFFFFFFF)
-val LightSecondaryContainer = Color(0xFF86F2E4)
-val LightOnSecondaryContainer = Color(0xFF006F66)
+val RecessedSurface = Color(0xFF0F1218)
+val RecessedOnSurface = Color(0xFFE0E2ED)
 
-val LightTertiary = Color(0xFF0051AF)
-val LightOnTertiary = Color(0xFFFFFFFF)
-val LightTertiaryContainer = Color(0xFF0069DE)
-val LightOnTertiaryContainer = Color(0xFFECF0FF)
+val ElevatedSurface = Color(0xFF1B1F2A)
+val ElevatedOnSurface = Color(0xFFF4F5F8)
 
-val LightError = Color(0xFFBA1A1A)
-val LightOnError = Color(0xFFFFFFFF)
-val LightErrorContainer = Color(0xFFFFDAD6)
-val LightOnErrorContainer = Color(0xFF93000A)
+val MutedText = Color(0xFF949AA8)
+val SpecularHighlight = Color(0xFF2C3240)
+val TitaniumOutline = Color(0xFF242936)
 
-val LightBackground = Color(0xFFFDF9F3)
-val LightOnBackground = Color(0xFF1C1C18)
-val LightSurface = Color(0xFFFDF9F3)
-val LightSurfaceDim = Color(0xFFDDDAD4)
-val LightSurfaceBright = Color(0xFFFDF9F3)
-val LightSurfaceContainerLowest = Color(0xFFFFFFFF)
-val LightSurfaceContainerLow = Color(0xFFF7F3ED)
-val LightSurfaceContainer = Color(0xFFF1EDE7)
-val LightSurfaceContainerHigh = Color(0xFFEBE8E2)
-val LightSurfaceContainerHighest = Color(0xFFE6E2DC)
-val LightOnSurface = Color(0xFF1C1C18)
-val LightSurfaceVariant = Color(0xFFFFDBD0)
-val LightOnSurfaceVariant = Color(0xFF59413A)
-val LightOutline = Color(0xFF65635E)
-val LightOutlineVariant = Color(0xFFE6E2DC)
-val LightInverseSurface = Color(0xFF31302D)
-val LightInverseOnSurface = Color(0xFFF4F0EA)
-val LightInversePrimary = Color(0xFFFFB59D)
+val BrushedGoldPrimary = Color(0xFFE5A93C)
+val BrushedGoldTopSheen = Color(0xFFF0B94E)
+val BrushedGoldBottomSheen = Color(0xFFD99B2B)
+val BrushedGoldOnPrimary = Color(0xFF1F1400)
+val BrushedGoldContainer = Color(0xFF2B2110)
+val BrushedGoldOnContainer = Color(0xFFFABC4D)
 
-// Dark Palette
-val DarkPrimary = Color(0xFFFFB59D)
-val DarkOnPrimary = Color(0xFF5D1800)
-val DarkPrimaryContainer = Color(0xFFC2410C)
-val DarkOnPrimaryContainer = Color(0xFFFFECE7)
+val MintEmeraldReceivable = Color(0xFF2CEAA3)
+val MintEmeraldOnReceivable = Color(0xFF002113)
+val MintEmeraldContainer = Color(0xFF0B241C)
+val MintEmeraldOnContainer = Color(0xFF2CEAA3)
 
-val DarkSecondary = Color(0xFF6BD8CB)
-val DarkOnSecondary = Color(0xFF003732)
-val DarkSecondaryContainer = Color(0xFF29A195)
-val DarkOnSecondaryContainer = Color(0xFF001D1A)
+val CoralRedPayable = Color(0xFFFF5A65)
+val CoralRedOnPayable = Color(0xFF400009)
+val CoralRedContainer = Color(0xFF2A1217)
+val CoralRedOnContainer = Color(0xFFFF5A65)
 
-val DarkTertiary = Color(0xFFADC6FF)
-val DarkOnTertiary = Color(0xFF002E69)
-val DarkTertiaryContainer = Color(0xFF0069DE)
-val DarkOnTertiaryContainer = Color(0xFFECF0FF)
+val Neutral70 = Color(0xFFA9ABB6)
+val Neutral50 = Color(0xFF747781)
 
-val DarkError = Color(0xFFFFB4AB)
-val DarkOnError = Color(0xFF690005)
-val DarkErrorContainer = Color(0xFF93000A)
-val DarkOnErrorContainer = Color(0xFFFFDAD6)
+// Semantic Status Colors (Mapped to Tactile Obsidian tokens)
+val HisaabSuccess = MintEmeraldReceivable
+val HisaabOnSuccess = MintEmeraldOnReceivable
+val HisaabSuccessContainer = MintEmeraldContainer
+val HisaabOnSuccessContainer = MintEmeraldOnContainer
 
-val DarkBackground = Color(0xFF141310)
-val DarkOnBackground = Color(0xFFE6E2DC)
-val DarkSurface = Color(0xFF141310)
-val DarkSurfaceDim = Color(0xFF141310)
-val DarkSurfaceBright = Color(0xFF3A3935)
-val DarkSurfaceContainerLowest = Color(0xFF0F0E0B)
-val DarkSurfaceContainerLow = Color(0xFF1C1C18)
-val DarkSurfaceContainer = Color(0xFF20201C)
-val DarkSurfaceContainerHigh = Color(0xFF2B2A26)
-val DarkSurfaceContainerHighest = Color(0xFF363531)
-val DarkOnSurface = Color(0xFFE6E2DC)
-val DarkSurfaceVariant = Color(0xFF59413A)
-val DarkOnSurfaceVariant = Color(0xFFE1BFB5)
-val DarkOutline = Color(0xFFA88A81)
-val DarkOutlineVariant = Color(0xFF59413A)
-val DarkInverseSurface = Color(0xFFE6E2DC)
-val DarkInverseOnSurface = Color(0xFF31302D)
-val DarkInversePrimary = Color(0xFFAC3400)
+val HisaabWarning = BrushedGoldPrimary
+val HisaabOnWarning = BrushedGoldOnPrimary
+val HisaabWarningContainer = BrushedGoldContainer
+val HisaabOnWarningContainer = BrushedGoldOnContainer
+
+// Core Material 3 Token Mappings (Obsidian & Brushed Gold)
+val DarkPrimary = BrushedGoldPrimary
+val DarkOnPrimary = BrushedGoldOnPrimary
+val DarkPrimaryContainer = BrushedGoldContainer
+val DarkOnPrimaryContainer = BrushedGoldOnContainer
+
+val DarkSecondary = MintEmeraldReceivable
+val DarkOnSecondary = MintEmeraldOnReceivable
+val DarkSecondaryContainer = MintEmeraldContainer
+val DarkOnSecondaryContainer = MintEmeraldOnContainer
+
+val DarkTertiary = BrushedGoldOnContainer
+val DarkOnTertiary = BrushedGoldOnPrimary
+val DarkTertiaryContainer = BrushedGoldContainer
+val DarkOnTertiaryContainer = BrushedGoldOnContainer
+
+val DarkError = CoralRedPayable
+val DarkOnError = CoralRedOnPayable
+val DarkErrorContainer = CoralRedContainer
+val DarkOnErrorContainer = CoralRedOnContainer
+
+val DarkBackground = ObsidianBackground
+val DarkOnBackground = ObsidianOnBackground
+val DarkSurface = TitaniumSurface
+val DarkSurfaceDim = ObsidianBackground
+val DarkSurfaceBright = ElevatedSurface
+val DarkSurfaceContainerLowest = RecessedSurface
+val DarkSurfaceContainerLow = TitaniumSurface
+val DarkSurfaceContainer = TitaniumSurface
+val DarkSurfaceContainerHigh = ElevatedSurface
+val DarkSurfaceContainerHighest = ElevatedSurface
+val DarkOnSurface = TitaniumOnSurface
+val DarkSurfaceVariant = ElevatedSurface
+val DarkOnSurfaceVariant = MutedText
+val DarkOutline = SpecularHighlight
+val DarkOutlineVariant = TitaniumOutline
+val DarkInverseSurface = TitaniumOnSurface
+val DarkInverseOnSurface = ObsidianBackground
+val DarkInversePrimary = BrushedGoldBottomSheen
+
+// Light mode aliases use the same Tactile Obsidian & Brushed Gold tokens so the design system
+// remains consistent even if a legacy profile has darkMode = false stored in Firestore.
+val LightPrimary = DarkPrimary
+val LightOnPrimary = DarkOnPrimary
+val LightPrimaryContainer = DarkPrimaryContainer
+val LightOnPrimaryContainer = DarkOnPrimaryContainer
+val LightSecondary = DarkSecondary
+val LightOnSecondary = DarkOnSecondary
+val LightSecondaryContainer = DarkSecondaryContainer
+val LightOnSecondaryContainer = DarkOnSecondaryContainer
+val LightTertiary = DarkTertiary
+val LightOnTertiary = DarkOnTertiary
+val LightTertiaryContainer = DarkTertiaryContainer
+val LightOnTertiaryContainer = DarkOnTertiaryContainer
+val LightError = DarkError
+val LightOnError = DarkOnError
+val LightErrorContainer = DarkErrorContainer
+val LightOnErrorContainer = DarkOnErrorContainer
+val LightBackground = DarkBackground
+val LightOnBackground = DarkOnBackground
+val LightSurface = DarkSurface
+val LightSurfaceDim = DarkSurfaceDim
+val LightSurfaceBright = DarkSurfaceBright
+val LightSurfaceContainerLowest = DarkSurfaceContainerLowest
+val LightSurfaceContainerLow = DarkSurfaceContainerLow
+val LightSurfaceContainer = DarkSurfaceContainer
+val LightSurfaceContainerHigh = DarkSurfaceContainerHigh
+val LightSurfaceContainerHighest = DarkSurfaceContainerHighest
+val LightOnSurface = DarkOnSurface
+val LightSurfaceVariant = DarkSurfaceVariant
+val LightOnSurfaceVariant = DarkOnSurfaceVariant
+val LightOutline = DarkOutline
+val LightOutlineVariant = DarkOutlineVariant
+val LightInverseSurface = DarkInverseSurface
+val LightInverseOnSurface = DarkInverseOnSurface
+val LightInversePrimary = DarkInversePrimary

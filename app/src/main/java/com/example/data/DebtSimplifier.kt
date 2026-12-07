@@ -124,17 +124,18 @@ object DebtSimplifier {
         }
 
         for (exp in expenses) {
-            val totalPaid = exp.amount.toInt()
-            val payerId = exp.paidById.ifBlank { exp.paidByMemberId }
-            balances[payerId] = (balances[payerId] ?: 0) + totalPaid
+            val payers = exp.parsedPayers()
+            for ((payerId, paidAmt) in payers) {
+                balances[payerId] = (balances[payerId] ?: 0) + paidAmt.toInt()
+            }
             val splits = exp.parsedSplits()
             for ((memberId, share) in splits) {
                 balances[memberId] = (balances[memberId] ?: 0) - share
             }
         }
 
-        // Only VERIFIED settlements reduce group balances (PENDING_VERIFICATION & DISPUTED do not)
-        for (set in settlements.filter { it.isVerifiedSettlement }) {
+        // VERIFIED and UNVERIFIED_PLACEHOLDER settlements reduce group balances (PENDING_VERIFICATION & DISPUTED do not)
+        for (set in settlements.filter { it.countsTowardBalance }) {
             val amt = set.amount.toInt()
             balances[set.fromMemberId] = (balances[set.fromMemberId] ?: 0) + amt
             balances[set.toMemberId] = (balances[set.toMemberId] ?: 0) - amt
@@ -158,40 +159,76 @@ object DebtSimplifier {
     ): Pair<UserGroupBalanceBreakdown, List<UnsettledExpenseItem>> {
         val members = group.parsedMembers()
         val memberMap = members.associateBy { it.id }
+        val expenseIdSet = expenses.map { it.id }.toSet()
 
-        // Trackverified settlements pool per directional pair (fromMemberId -> toMemberId)
+        // Track confirmed settlements: first match explicit expenseId settlements to their target expense,
+        // and pool general settlements (or any surplus) per directional pair (fromMemberId -> toMemberId).
+        val explicitExpensePool = mutableMapOf<Triple<String, String, String>, Long>()
         val verifiedPairPool = mutableMapOf<Pair<String, String>, Long>()
-        for (set in settlements.filter { it.isVerifiedSettlement }) {
+        for (set in settlements.filter { it.countsTowardBalance }) {
             if (set.fromMemberId != set.toMemberId && set.amount > 0L) {
-                val key = set.fromMemberId to set.toMemberId
-                verifiedPairPool[key] = (verifiedPairPool[key] ?: 0L) + set.amount
+                if (set.expenseId.isNotBlank() && set.expenseId in expenseIdSet) {
+                    val tKey = Triple(set.expenseId, set.fromMemberId, set.toMemberId)
+                    explicitExpensePool[tKey] = (explicitExpensePool[tKey] ?: 0L) + set.amount
+                } else {
+                    val key = set.fromMemberId to set.toMemberId
+                    verifiedPairPool[key] = (verifiedPairPool[key] ?: 0L) + set.amount
+                }
+            }
+        }
+
+        val chronologicalExpenses = expenses.sortedBy { it.createdAt }
+
+        // First pass: apply explicit expense-linked settlements and move any surplus to verifiedPairPool
+        val remainingObligationsPerExpense = mutableMapOf<String, List<Triple<String, String, Long>>>()
+        for (exp in chronologicalExpenses) {
+            val obligations = exp.computeExpensePairwiseObligations()
+            val afterExplicit = mutableListOf<Triple<String, String, Long>>()
+            for ((debtorId, creditorId, rawShare) in obligations) {
+                if (debtorId == creditorId || rawShare <= 0L) continue
+                val tKey = Triple(exp.id, debtorId, creditorId)
+                val explicitAvail = explicitExpensePool[tKey] ?: 0L
+                val appliedExplicit = min(rawShare, explicitAvail)
+                val remAfterExplicit = rawShare - appliedExplicit
+                val leftoverExplicit = explicitAvail - appliedExplicit
+                explicitExpensePool[tKey] = 0L
+                if (leftoverExplicit > 0L) {
+                    val pKey = debtorId to creditorId
+                    verifiedPairPool[pKey] = (verifiedPairPool[pKey] ?: 0L) + leftoverExplicit
+                }
+                if (remAfterExplicit > 0L) {
+                    afterExplicit.add(Triple(debtorId, creditorId, remAfterExplicit))
+                }
+            }
+            remainingObligationsPerExpense[exp.id] = afterExplicit
+        }
+        // Any explicit settlement whose pair didn't match an obligation on that expense goes to general pair pool
+        for ((tKey, leftover) in explicitExpensePool) {
+            if (leftover > 0L) {
+                val pKey = tKey.second to tKey.third
+                verifiedPairPool[pKey] = (verifiedPairPool[pKey] ?: 0L) + leftover
             }
         }
 
         val unsettledItems = mutableListOf<UnsettledExpenseItem>()
 
-        // Apply verified settlements FIFO from oldest expense to newest expense
-        val chronologicalExpenses = expenses.sortedBy { it.createdAt }
+        // Second pass: apply general verified settlements FIFO from oldest expense to newest expense
         for (exp in chronologicalExpenses) {
-            val payerId = exp.paidById.ifBlank { exp.paidByMemberId }
-            val creditorMember = memberMap[payerId]
-                ?: GroupMember(
-                    id = payerId,
-                    name = exp.paidByName.ifBlank { "Member" },
-                    avatarInitials = initialsFor(exp.paidByName.ifBlank { "Member" })
-                )
-
-            for ((memberId, rawShareInt) in exp.parsedSplits()) {
-                val rawShare = rawShareInt.toLong()
-                if (memberId == payerId || rawShare <= 0L) continue
-
+            val obligations = remainingObligationsPerExpense[exp.id].orEmpty()
+            for ((memberId, payerId, remShare) in obligations) {
                 val key = memberId to payerId
                 val availableSettled = verifiedPairPool[key] ?: 0L
-                val applied = min(rawShare, availableSettled)
-                val remainingOnBill = rawShare - applied
+                val applied = min(remShare, availableSettled)
+                val remainingOnBill = remShare - applied
                 verifiedPairPool[key] = availableSettled - applied
 
                 if (remainingOnBill > 0L) {
+                    val creditorMember = memberMap[payerId]
+                        ?: GroupMember(
+                            id = payerId,
+                            name = exp.paidByName.ifBlank { "Member" },
+                            avatarInitials = initialsFor(exp.paidByName.ifBlank { "Member" })
+                        )
                     val debtorMember = memberMap[memberId]
                         ?: GroupMember(
                             id = memberId,
@@ -252,25 +289,23 @@ object DebtSimplifier {
         if (fromMemberId.isBlank() || toMemberId.isBlank() || fromMemberId == toMemberId) {
             return 0L
         }
-        val verifiedSettlements = settlements.filter { it.isVerifiedSettlement }
+        val activeSettlements = settlements.filter { it.countsTowardBalance }
 
         // Direct signed pairwise obligation: how much fromMemberId owes toMemberId
         var fromOwesTo = 0L
         var toOwesFrom = 0L
 
         for (exp in expenses) {
-            val payer = exp.paidById.ifBlank { exp.paidByMemberId }
-            val splits = exp.parsedSplits()
-            if (payer == toMemberId) {
-                val share = (splits[fromMemberId] ?: 0).toLong()
-                if (share > 0L) fromOwesTo += share
-            } else if (payer == fromMemberId) {
-                val share = (splits[toMemberId] ?: 0).toLong()
-                if (share > 0L) toOwesFrom += share
+            for ((debtorId, creditorId, share) in exp.computeExpensePairwiseObligations()) {
+                if (debtorId == fromMemberId && creditorId == toMemberId && share > 0L) {
+                    fromOwesTo += share
+                } else if (debtorId == toMemberId && creditorId == fromMemberId && share > 0L) {
+                    toOwesFrom += share
+                }
             }
         }
 
-        for (set in verifiedSettlements) {
+        for (set in activeSettlements) {
             if (set.fromMemberId == fromMemberId && set.toMemberId == toMemberId) {
                 fromOwesTo -= set.amount
             } else if (set.fromMemberId == toMemberId && set.toMemberId == fromMemberId) {
@@ -281,7 +316,7 @@ object DebtSimplifier {
         val signedPairwise = fromOwesTo - toOwesFrom
 
         if (group.simplifyDebts) {
-            val netBalances = computeMemberNetBalances(group, expenses, verifiedSettlements)
+            val netBalances = computeMemberNetBalances(group, expenses, activeSettlements)
             val simplified = computeSimplifiedDebts(netBalances, fromMemberId)
             val simplifiedDirectional = simplified
                 .find { it.fromMember.id == fromMemberId && it.toMember.id == toMemberId }
@@ -309,16 +344,15 @@ object DebtSimplifier {
         val pairwise = mutableMapOf<Pair<String, String>, Long>()
 
         for (exp in expenses) {
-            val payer = exp.paidById.ifBlank { exp.paidByMemberId }
-            for ((memberId, share) in exp.parsedSplits()) {
-                if (memberId != payer && share > 0) {
-                    val key = memberId to payer
-                    pairwise[key] = (pairwise[key] ?: 0L) + share.toLong()
+            for ((debtorId, creditorId, share) in exp.computeExpensePairwiseObligations()) {
+                if (debtorId != creditorId && share > 0L) {
+                    val key = debtorId to creditorId
+                    pairwise[key] = (pairwise[key] ?: 0L) + share
                 }
             }
         }
 
-        for (set in settlements.filter { it.isVerifiedSettlement }) {
+        for (set in settlements.filter { it.countsTowardBalance }) {
             val key = set.fromMemberId to set.toMemberId
             pairwise[key] = (pairwise[key] ?: 0L) - set.amount
         }

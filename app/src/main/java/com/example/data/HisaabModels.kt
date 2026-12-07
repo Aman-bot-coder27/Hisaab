@@ -233,15 +233,78 @@ data class ExpenseItem(
         get() = parsedComments()
 
     /**
-     * True when the expense has only 1 active split member (amount > 0) and that member is the payer.
+     * True when the expense has only 1 active payer and 1 active split member (amount > 0) and they are the same member.
      */
     val isSoloPersonalExpense: Boolean
         get() {
+            val activePayers = parsedPayers().filter { it.value > 0L }
             val activeSplits = parsedSplits().filter { it.value > 0 }
-            return activeSplits.size == 1 && activeSplits.keys.first() == paidByMemberId
+            return activePayers.size == 1 && activeSplits.size == 1 &&
+                activePayers.keys.first() == activeSplits.keys.first()
         }
 
+    val isMultiPayer: Boolean
+        get() = parsedPayers().count { it.value > 0L } > 1
+
     fun parsedSplits(): Map<String, Int> = parseIntMapJson(splitsJson)
+    fun parsedPayers(): Map<String, Long> =
+        parsePayersFromSplitsJson(splitsJson, paidByMemberId, amount)
+
+    fun paidAmountFor(memberId: String): Long =
+        parsedPayers()[memberId] ?: 0L
+
+    /**
+     * Computes exact per-expense directional obligations (debtorId, creditorId, amountOwedOnThisExpense).
+     * Works seamlessly for single-payer, Paid by All (Equal), and Multiple Payers (2, 3, 6...).
+     */
+    fun computeExpensePairwiseObligations(): List<Triple<String, String, Long>> {
+        val payersMap = parsedPayers().filter { it.value > 0L }
+        val splitsMap = parsedSplits().filter { it.value > 0 }
+        if (payersMap.isEmpty() || splitsMap.isEmpty()) return emptyList()
+
+        if (payersMap.size == 1) {
+            val solePayerId = payersMap.keys.first()
+            return splitsMap.entries
+                .filter { (mId, share) -> mId != solePayerId && share > 0 }
+                .map { (mId, share) -> Triple(mId, solePayerId, share.toLong()) }
+        }
+
+        // Multi-payer net contribution on this expense: paid[m] - share[m]
+        val allMemberIds = (payersMap.keys + splitsMap.keys).distinct()
+        val creditors = mutableListOf<Pair<String, Long>>()
+        val debtors = mutableListOf<Pair<String, Long>>()
+
+        for (mId in allMemberIds) {
+            val paid = payersMap[mId] ?: 0L
+            val share = (splitsMap[mId] ?: 0).toLong()
+            val net = paid - share
+            if (net > 0L) {
+                creditors.add(mId to net)
+            } else if (net < 0L) {
+                debtors.add(mId to -net)
+            }
+        }
+
+        val obligations = mutableListOf<Triple<String, String, Long>>()
+        var i = 0
+        var j = 0
+        while (i < debtors.size && j < creditors.size) {
+            val (debtorId, debtAmt) = debtors[i]
+            val (creditorId, credAmt) = creditors[j]
+            val matched = minOf(debtAmt, credAmt)
+            if (matched > 0L && debtorId != creditorId) {
+                obligations.add(Triple(debtorId, creditorId, matched))
+            }
+            val remDebt = debtAmt - matched
+            val remCred = credAmt - matched
+            debtors[i] = debtorId to remDebt
+            creditors[j] = creditorId to remCred
+            if (remDebt == 0L) i++
+            if (remCred == 0L) j++
+        }
+        return obligations
+    }
+
     fun parsedComments(): List<ExpenseComment> = parseCommentsJson(commentsJson)
 }
 
@@ -262,13 +325,17 @@ data class SettlementRecord(
     val amount: Long = 0L,
     val method: String = "UPI", // "UPI" or "CASH"
     val referenceId: String = "",
-    val status: String = "", // "VERIFIED", "PENDING_VERIFICATION", "DISPUTED"
+    val status: String = "", // "VERIFIED", "PENDING_VERIFICATION", "DISPUTED", "UNVERIFIED_PLACEHOLDER", "DISMISSED"
     val expenseId: String = "",
     val memberIds: List<String> = emptyList(),
     val settledAt: Long = System.currentTimeMillis()
 ) {
     val effectiveStatus: String
         get() = when {
+            status.equals("DISMISSED", ignoreCase = true) ||
+                referenceId.startsWith("DISMISSED:", ignoreCase = true) -> "DISMISSED"
+            status.equals("UNVERIFIED_PLACEHOLDER", ignoreCase = true) ||
+                referenceId.startsWith("UNVERIFIED_PLACEHOLDER:", ignoreCase = true) -> "UNVERIFIED_PLACEHOLDER"
             status.equals("PENDING_VERIFICATION", ignoreCase = true) ||
                 referenceId.startsWith("PENDING:", ignoreCase = true) -> "PENDING_VERIFICATION"
             status.equals("DISPUTED", ignoreCase = true) ||
@@ -279,14 +346,30 @@ data class SettlementRecord(
     val isVerifiedSettlement: Boolean
         get() = effectiveStatus == "VERIFIED"
 
+    val isUnverifiedPlaceholder: Boolean
+        get() = effectiveStatus == "UNVERIFIED_PLACEHOLDER"
+
+    /**
+     * Settlements that count toward reducing group/expense balances:
+     * - VERIFIED (confirmed by registered recipient)
+     * - UNVERIFIED_PLACEHOLDER (provisional cash recorded toward an unregistered placeholder friend;
+     *   automatically converts to PENDING_VERIFICATION when the friend signs up so they can confirm or dispute).
+     */
+    val countsTowardBalance: Boolean
+        get() = effectiveStatus == "VERIFIED" || effectiveStatus == "UNVERIFIED_PLACEHOLDER"
+
     val isPendingVerification: Boolean
         get() = effectiveStatus == "PENDING_VERIFICATION"
 
     val isDisputed: Boolean
         get() = effectiveStatus == "DISPUTED"
 
+    val isDismissed: Boolean
+        get() = effectiveStatus == "DISMISSED"
+
     val isPlaceholderInstantSettlement: Boolean
-        get() = referenceId.contains("PLACEHOLDER", ignoreCase = true) ||
+        get() = isUnverifiedPlaceholder ||
+            referenceId.contains("PLACEHOLDER", ignoreCase = true) ||
             toMemberId.startsWith("placeholder_")
 
     val cleanUtr: String
@@ -294,6 +377,8 @@ data class SettlementRecord(
             .removePrefix("PENDING:")
             .removePrefix("VERIFIED:")
             .removePrefix("DISPUTED:")
+            .removePrefix("UNVERIFIED_PLACEHOLDER:")
+            .removePrefix("DISMISSED:")
             .removePrefix("UPI/")
             .trim()
 
@@ -303,6 +388,8 @@ data class SettlementRecord(
                 .removePrefix("PENDING:")
                 .removePrefix("VERIFIED:")
                 .removePrefix("DISPUTED:")
+                .removePrefix("UNVERIFIED_PLACEHOLDER:")
+                .removePrefix("DISMISSED:")
                 .trim()
             return cleaned.ifBlank { "UPI/$settledAt" }
         }
@@ -468,7 +555,25 @@ fun parseMembersJson(json: String): List<GroupMember> {
 fun encodeIntMapJson(map: Map<String, Int>): String {
     val obj = JSONObject()
     for ((k, v) in map) {
+        if (k == "__payers__") continue
         obj.put(k, v)
+    }
+    return obj.toString()
+}
+
+fun encodeSplitsAndPayersJson(splits: Map<String, Int>, payers: Map<String, Long>): String {
+    val obj = JSONObject()
+    for ((k, v) in splits) {
+        if (k == "__payers__") continue
+        obj.put(k, v)
+    }
+    val nonZeroPayers = payers.filter { it.key.isNotBlank() && it.value > 0L }
+    if (nonZeroPayers.size > 1) {
+        val payersObj = JSONObject()
+        for ((pId, amt) in nonZeroPayers) {
+            payersObj.put(pId, amt)
+        }
+        obj.put("__payers__", payersObj)
     }
     return obj.toString()
 }
@@ -481,10 +586,44 @@ fun parseIntMapJson(json: String): Map<String, Int> {
         val keys = obj.keys()
         while (keys.hasNext()) {
             val k = keys.next()
+            if (k == "__payers__") continue
             result[k] = obj.optInt(k, 0)
         }
         result
     } catch (_: Exception) {
+        emptyMap()
+    }
+}
+
+fun parsePayersFromSplitsJson(
+    json: String,
+    fallbackPayerId: String,
+    fallbackAmount: Long
+): Map<String, Long> {
+    if (json.isNotBlank()) {
+        try {
+            val obj = JSONObject(json)
+            val payersObj = obj.optJSONObject("__payers__")
+            if (payersObj != null) {
+                val map = mutableMapOf<String, Long>()
+                val keys = payersObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = payersObj.optLong(k, 0L)
+                    if (k.isNotBlank() && v > 0L) {
+                        map[k] = v
+                    }
+                }
+                if (map.isNotEmpty()) {
+                    return map
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+    return if (fallbackPayerId.isNotBlank() && fallbackAmount > 0L) {
+        mapOf(fallbackPayerId to fallbackAmount)
+    } else {
         emptyMap()
     }
 }
@@ -542,10 +681,36 @@ fun toUiSplitType(firestoreSplitType: String): String {
     }
 }
 
+private fun formatIndianCompactValue(value: Double, unit: String): String {
+    val roundedHundredths = kotlin.math.round(value * 100.0).toLong()
+    val numStr = when {
+        roundedHundredths % 100L == 0L -> (roundedHundredths / 100L).toString()
+        roundedHundredths % 10L == 0L -> String.format(Locale.US, "%.1f", roundedHundredths / 100.0)
+        else -> String.format(Locale.US, "%.2f", roundedHundredths / 100.0)
+    }
+    return "$numStr $unit"
+}
+
+private fun formatIndianCompactLakh(absRupees: Double): String {
+    return if (absRupees >= 10_000_000.0) {
+        formatIndianCompactValue(absRupees / 10_000_000.0, "Cr")
+    } else {
+        formatIndianCompactValue(absRupees / 100_000.0, "L")
+    }
+}
+
+/**
+ * Formats amounts up to ₹99,999 in full (₹99,999), and formats amounts >= ₹1,00,000
+ * in clean Indian compact style (₹1 L, ₹55.55 L, ₹1.11 Cr) so digits never overflow or wrap vertically.
+ */
 fun formatRupees(amount: Long, showSign: Boolean = false): String {
     val absAmt = abs(amount)
-    val formatter = NumberFormat.getIntegerInstance(Locale("en", "IN"))
-    val formatted = formatter.format(absAmt)
+    val formatted = if (absAmt >= 100_000L) {
+        formatIndianCompactLakh(absAmt.toDouble())
+    } else {
+        val formatter = NumberFormat.getIntegerInstance(Locale("en", "IN"))
+        formatter.format(absAmt)
+    }
     return when {
         !showSign -> if (amount < 0) "−₹$formatted" else "₹$formatted"
         amount > 0 -> "+₹$formatted"
@@ -555,13 +720,17 @@ fun formatRupees(amount: Long, showSign: Boolean = false): String {
 }
 
 /**
- * Formats an amount in INR with up to 2 decimal places for fractional amounts (e.g., ₹1.20, ₹2.50, ₹3.80)
- * and clean integer formatting for exact whole numbers (e.g., ₹10, ₹1,200).
+ * Formats an amount in INR with up to 2 decimal places for fractional amounts (e.g., ₹1.20, ₹2.50, ₹3.80),
+ * clean integer formatting up to ₹99,999, and Indian compact style (₹1 Lakh, ₹5.5 Lakh, ₹10 Lakh) for >= ₹1,00,000.
  */
 fun formatRupeesDecimal(amount: Double, alwaysShowDecimals: Boolean = false): String {
     val clean = if (abs(amount) < 0.005) 0.0 else amount
-    val cents = kotlin.math.round(abs(clean) * 100.0).toLong()
+    val absClean = abs(clean)
     val signPrefix = if (clean < 0.0) "−" else ""
+    if (!alwaysShowDecimals && absClean >= 100_000.0) {
+        return "${signPrefix}₹${formatIndianCompactLakh(absClean)}"
+    }
+    val cents = kotlin.math.round(absClean * 100.0).toLong()
     return if (!alwaysShowDecimals && cents % 100L == 0L) {
         val formatter = NumberFormat.getIntegerInstance(Locale("en", "IN"))
         "${signPrefix}₹${formatter.format(cents / 100L)}"

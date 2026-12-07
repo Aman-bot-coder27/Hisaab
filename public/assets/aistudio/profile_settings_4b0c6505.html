@@ -1,0 +1,311 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile &amp; Settings — Hisaab</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0B0D11',
+        'on-background': '#F4F5F8',
+        'surface': '#151820',
+        'on-surface': '#F4F5F8',
+        'surface-recessed': '#0F1218',
+        'on-surface-recessed': '#E0E2ED',
+        'surface-elevated': '#1B1F2A',
+        'on-surface-elevated': '#F4F5F8',
+        'surface-muted': '#949AA8',
+        'specular': '#2C3240',
+        'outline': '#242936',
+        'primary': '#E5A93C',
+        'on-primary': '#1F1400',
+        'primary-container': '#2B2110',
+        'on-primary-container': '#FABC4D',
+        'receivable': '#2CEAA3',
+        'on-receivable': '#002113',
+        'receivable-container': '#0B241C',
+        'on-receivable-container': '#2CEAA3',
+        'payable': '#FF5A65',
+        'on-payable': '#400009',
+        'payable-container': '#2A1217',
+        'on-payable-container': '#FF5A65',
+        'neutral-70': '#A9ABB6',
+        'neutral-50': '#747781',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Reddit Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.15px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Red+Hat+Display:wght@600;700&amp;family=Reddit+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+  <style>
+    .titanium-card {
+      box-shadow: inset 0 1px 0 0 #2C3240, 0 16px 32px -12px rgba(0, 0, 0, 0.72);
+    }
+    .btn-gold-sheen {
+      background: linear-gradient(180deg, #F0B94E 0%, #D99B2B 100%);
+      box-shadow: inset 0 1px 0 0 rgba(255, 240, 200, 0.45), 0 10px 24px -8px rgba(229, 169, 60, 0.35);
+    }
+    .btn-titanium-outline {
+      box-shadow: inset 0 1px 0 0 #2C3240, 0 8px 20px -8px rgba(0, 0, 0, 0.65);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary selection:text-on-primary">
+
+  <div class="min-h-[884px] w-full max-w-md mx-auto flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header -->
+    <header class="px-page-margin pt-gutter-xl pb-gutter-md flex items-center justify-between">
+      <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-background">Profile &amp; Settings</h1>
+    </header>
+
+    <!-- Main Content -->
+    <main class="px-page-margin pt-gutter-sm pb-28 flex flex-col gap-gutter-lg flex-1">
+
+      <!-- User Card -->
+      <section aria-label="User Profile">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="titanium-card w-full bg-surface border border-outline rounded-xl p-gutter-lg flex items-start justify-between gap-gutter-md">
+          <div class="flex items-start gap-gutter-md min-w-0">
+            <div class="w-14 h-14 rounded-full p-0.5 border-2 border-primary bg-surface shrink-0">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBPFGiUf4szdH9NXegfjwkhOBTytHhKz0RPYkiIIHPO9b3y2Jli4IPipTM_zrdTyg5sVtnGYHOwci5X0-N7F99DC-W4epfc_Y3BVm66nuw0LSWjqfJkUbJSdLF4wYYWxDg9Oz6TQpAx8ezL9OhlAPe9ucIKAhHa2wl6KmoEfA5ciWYflvPheWco5bibgrfuuEYdwfIPCAEGFwMAOxDjyOzV4yT8i-qtJX07tbcA-ve_J3WM_Q" alt="Aman Hussain" class="w-full h-full rounded-full object-cover">
+            </div>
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-on-surface">Aman Hussain</h2>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-surface-muted tabular-nums">+91 63671 29731</span>
+              <div class="pt-gutter-xs">
+                <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-receivable-container border border-receivable/30 text-on-receivable-container">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-receivable-container">UPI: 6367129731@naviaxis</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <button data-component-id="button-pill-sm" data-component-type="button" data-component-variant="pill" type="button" class="px-gutter-md py-gutter-xs rounded-md bg-primary-container border border-primary/50 text-primary hover:brightness-110 transition-transform duration-state-change ease-state-change active:scale-[0.98] shrink-0">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-primary">Edit</span>
+          </button>
+        </article>
+      </section>
+
+      <!-- Language & Theme Cards -->
+      <section aria-label="Language and Appearance" class="flex flex-col gap-gutter-md">
+        <!-- Language Card -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="titanium-card w-full bg-surface border border-outline rounded-xl p-gutter-lg flex flex-col gap-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted uppercase tracking-wider">LANGUAGE</span>
+          <div class="grid grid-cols-3 gap-gutter-xs p-gutter-xs rounded-lg bg-surface-recessed border border-outline" role="tablist" aria-label="Language preference">
+            <button type="button" role="tab" aria-selected="false" class="lang-tab py-2 px-gutter-sm rounded-md text-surface-muted hover:text-on-surface text-center transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-md" class="font-label text-label-md">English</span>
+            </button>
+            <button type="button" role="tab" aria-selected="true" class="lang-tab btn-gold-sheen py-2 px-gutter-sm rounded-md bg-primary text-on-primary text-center transition-transform duration-state-change ease-state-change active:scale-[0.98]">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-primary">Hinglish</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" class="lang-tab py-2 px-gutter-sm rounded-md text-surface-muted hover:text-on-surface text-center transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Hindi</span>
+            </button>
+          </div>
+        </article>
+
+        <!-- Theme Card -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="titanium-card w-full bg-surface border border-outline rounded-xl p-gutter-lg flex flex-col gap-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted uppercase tracking-wider">THEME</span>
+          <div class="grid grid-cols-3 gap-gutter-xs p-gutter-xs rounded-lg bg-surface-recessed border border-outline" role="tablist" aria-label="Theme preference">
+            <button type="button" role="tab" aria-selected="false" class="theme-tab py-2 px-gutter-sm rounded-md text-surface-muted hover:text-on-surface text-center transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Light</span>
+            </button>
+            <button type="button" role="tab" aria-selected="true" class="theme-tab btn-gold-sheen py-2 px-gutter-sm rounded-md bg-primary text-on-primary text-center transition-transform duration-state-change ease-state-change active:scale-[0.98]">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-primary">Dark</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" class="theme-tab py-2 px-gutter-sm rounded-md text-surface-muted hover:text-on-surface text-center transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-md" class="font-label text-label-md">System</span>
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <!-- Preferences & Export Card -->
+      <section aria-label="Preferences and Statement Export">
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="titanium-card w-full bg-surface border border-outline rounded-xl p-gutter-lg flex flex-col gap-gutter-lg">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted uppercase tracking-wider">PREFERENCES &amp; EXPORT</span>
+
+          <div class="flex flex-col divide-y divide-outline">
+            <!-- Toggle 1 -->
+            <div class="pb-gutter-md flex items-center justify-between gap-gutter-md">
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Expense &amp; Settlement Alerts</span>
+              <button type="button" role="switch" aria-checked="true" aria-label="Expense and Settlement Alerts" class="pref-switch relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-primary border border-primary/40 transition-colors duration-state-change ease-state-change">
+                <span class="switch-knob pointer-events-none inline-block h-5 w-5 translate-x-5 rounded-full bg-on-primary shadow transition-transform duration-state-change ease-state-change my-auto"></span>
+              </button>
+            </div>
+
+            <!-- Toggle 2 -->
+            <div class="pt-gutter-md flex items-center justify-between gap-gutter-md">
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">WhatsApp Hisaab Reminders</span>
+              <button type="button" role="switch" aria-checked="true" aria-label="WhatsApp Hisaab Reminders" class="pref-switch relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-primary border border-primary/40 transition-colors duration-state-change ease-state-change">
+                <span class="switch-knob pointer-events-none inline-block h-5 w-5 translate-x-5 rounded-full bg-on-primary shadow transition-transform duration-state-change ease-state-change my-auto"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="btn-titanium-outline w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-md bg-surface-elevated border border-outline text-on-surface font-label transition-transform duration-state-change ease-state-change active:scale-[0.98] hover:bg-surface-recessed">
+              <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">notifications_active</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Send Test Notification</span>
+            </button>
+
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="btn-gold-sheen w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3.5 rounded-md bg-primary text-on-primary font-label transition-transform duration-state-change ease-state-change active:scale-[0.98] hover:brightness-105">
+              <span class="material-symbols-outlined text-[18px] text-on-primary" aria-hidden="true">picture_as_pdf</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-primary">Export Group / All-Time Statement (PDF)</span>
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <!-- Account Actions (Log out & Permanent Delete) -->
+      <section aria-label="Account Actions" class="flex flex-col gap-gutter-sm">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted uppercase tracking-wider">ACCOUNT</span>
+        <div class="flex flex-col gap-gutter-sm">
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="btn-titanium-outline w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-md bg-surface-elevated border border-outline text-on-surface font-label transition-transform duration-state-change ease-state-change active:scale-[0.98] hover:bg-surface-recessed">
+            <span class="material-symbols-outlined text-[18px] text-surface-muted" aria-hidden="true">logout</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Log out</span>
+          </button>
+
+          <button data-component-id="button-destructive" data-component-type="button" data-component-variant="destructive" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-md bg-payable-container border border-payable/40 text-payable font-label transition-transform duration-state-change ease-state-change active:scale-[0.98] hover:brightness-110">
+            <span class="material-symbols-outlined text-[18px] text-payable" aria-hidden="true">delete_forever</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-payable">Permanent Account Delete</span>
+          </button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Frosted Dark Bottom Navigation Bar -->
+    <nav aria-label="Primary Navigation" class="fixed bottom-0 inset-x-0 z-20 max-w-md mx-auto bg-background/90 backdrop-blur-md border-t border-outline px-gutter-md py-gutter-sm">
+      <ul class="grid grid-cols-4 items-center">
+        <li>
+          <a href="#home" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted">Home</span>
+          </a>
+        </li>
+        <li>
+          <a href="#groups" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">group</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted">Groups</span>
+          </a>
+        </li>
+        <li>
+          <a href="#activity" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">receipt_long</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted">Activity</span>
+          </a>
+        </li>
+        <li>
+          <a href="#profile" aria-current="page" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-primary">
+            <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">person</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Profile</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      function wireSegmented(selector) {
+        var tabs = Array.prototype.slice.call(document.querySelectorAll(selector));
+        tabs.forEach(function (tab) {
+          tab.addEventListener('click', function () {
+            tabs.forEach(function (t) {
+              var active = t === tab;
+              t.setAttribute('aria-selected', active ? 'true' : 'false');
+              t.classList.toggle('btn-gold-sheen', active);
+              t.classList.toggle('bg-primary', active);
+              t.classList.toggle('text-on-primary', active);
+              t.classList.toggle('text-surface-muted', !active);
+              var span = t.querySelector('span');
+              if (span) span.classList.toggle('text-on-primary', active);
+            });
+          });
+        });
+      }
+      wireSegmented('.lang-tab');
+      wireSegmented('.theme-tab');
+
+      document.querySelectorAll('.pref-switch').forEach(function (sw) {
+        sw.addEventListener('click', function () {
+          var next = sw.getAttribute('aria-checked') !== 'true';
+          sw.setAttribute('aria-checked', next ? 'true' : 'false');
+          sw.classList.toggle('bg-primary', next);
+          sw.classList.toggle('border-primary/40', next);
+          sw.classList.toggle('bg-surface-recessed', !next);
+          sw.classList.toggle('border-outline', !next);
+          var knob = sw.querySelector('.switch-knob');
+          if (knob) {
+            knob.classList.toggle('translate-x-5', next);
+            knob.classList.toggle('translate-x-0.5', !next);
+            knob.classList.toggle('bg-on-primary', next);
+            knob.classList.toggle('bg-surface-muted', !next);
+          }
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

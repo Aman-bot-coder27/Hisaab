@@ -1,0 +1,217 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settlement Receipt — Hisaab</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0B0D11',
+        'on-background': '#F4F5F8',
+        'surface': '#151820',
+        'on-surface': '#F4F5F8',
+        'surface-recessed': '#0F1218',
+        'on-surface-recessed': '#E0E2ED',
+        'surface-elevated': '#1B1F2A',
+        'on-surface-elevated': '#F4F5F8',
+        'surface-muted': '#949AA8',
+        'specular': '#2C3240',
+        'outline': '#242936',
+        'primary': '#E5A93C',
+        'on-primary': '#1F1400',
+        'primary-container': '#2B2110',
+        'on-primary-container': '#FABC4D',
+        'receivable': '#2CEAA3',
+        'on-receivable': '#002113',
+        'receivable-container': '#0B241C',
+        'on-receivable-container': '#2CEAA3',
+        'payable': '#FF5A65',
+        'on-payable': '#400009',
+        'payable-container': '#2A1217',
+        'on-payable-container': '#FF5A65',
+        'neutral-70': '#A9ABB6',
+        'neutral-50': '#747781',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Reddit Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.15px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Red+Hat+Display:wght@600;700&amp;family=Reddit+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+  <style>
+    .titanium-card {
+      box-shadow: inset 0 1px 0 0 #2C3240, 0 16px 32px -12px rgba(0, 0, 0, 0.72);
+    }
+    .btn-gold-sheen {
+      background: linear-gradient(180deg, #F0B94E 0%, #D99B2B 100%);
+      box-shadow: inset 0 1px 0 0 rgba(255, 240, 200, 0.45), 0 10px 24px -8px rgba(229, 169, 60, 0.35);
+    }
+    .btn-titanium-outline {
+      box-shadow: inset 0 1px 0 0 #2C3240, 0 8px 20px -8px rgba(0, 0, 0, 0.65);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased selection:bg-primary selection:text-on-primary">
+
+  <div class="min-h-[884px] w-full max-w-md mx-auto flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Contextual Header -->
+    <header class="px-page-margin pt-gutter-xl pb-gutter-md flex items-center gap-gutter-md">
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back to Group" class="btn-titanium-outline inline-flex items-center justify-center w-10 h-10 rounded-md bg-surface border border-outline text-on-surface hover:bg-surface-elevated transition-transform duration-state-change ease-state-change active:scale-[0.98] shrink-0">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      </button>
+      <h1 data-design-text-token="title-lg" class="font-headline text-title-lg text-on-background">Settlement Receipt</h1>
+    </header>
+
+    <!-- Main Content -->
+    <main class="px-page-margin pt-gutter-sm pb-gutter-xl flex flex-col gap-gutter-xl flex-1 justify-between">
+
+      <!-- Centerpiece Ticket Card -->
+      <section aria-label="Settlement Receipt Details">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="titanium-card relative w-full bg-surface border border-outline rounded-xl overflow-hidden flex flex-col">
+          <!-- Subtle Gold Corner Accents -->
+          <span class="pointer-events-none absolute top-0 left-0 w-4 h-4 border-t border-l border-primary/60 rounded-tl-xl" aria-hidden="true"></span>
+          <span class="pointer-events-none absolute top-0 right-0 w-4 h-4 border-t border-r border-primary/60 rounded-tr-xl" aria-hidden="true"></span>
+
+          <!-- Upper Ticket Half: Status + Hero Amount + Transfer Row -->
+          <div class="p-gutter-xl flex flex-col items-center text-center gap-gutter-lg">
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-receivable-container border border-receivable/40 text-on-receivable-container">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-receivable-container uppercase tracking-wider">✓ VERIFIED SETTLEMENT</span>
+            </span>
+
+            <p data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg" class="font-display text-display-lg text-on-surface tabular-nums">₹3,181</p>
+
+            <!-- Payer -> Recipient Transfer Row -->
+            <div class="w-full grid grid-cols-[1fr_auto_1fr] items-center gap-gutter-sm pt-gutter-xs">
+              <div class="flex flex-col items-center gap-gutter-xs min-w-0">
+                <span class="w-11 h-11 rounded-full bg-surface-elevated border border-outline flex items-center justify-center font-headline text-title-md text-on-surface">G</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface text-balance">Ganesh Meghwal</span>
+              </div>
+
+              <div class="w-8 h-8 rounded-full bg-primary-container border border-primary/40 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">arrow_forward</span>
+              </div>
+
+              <div class="flex flex-col items-center gap-gutter-xs min-w-0">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrBPFGiUf4szdH9NXegfjwkhOBTytHhKz0RPYkiIIHPO9b3y2Jli4IPipTM_zrdTyg5sVtnGYHOwci5X0-N7F99DC-W4epfc_Y3BVm66nuw0LSWjqfJkUbJSdLF4wYYWxDg9Oz6TQpAx8ezL9OhlAPe9ucIKAhHa2wl6KmoEfA5ciWYflvPheWco5bibgrfuuEYdwfIPCAEGFwMAOxDjyOzV4yT8i-qtJX07tbcA-ve_J3WM_Q" alt="Aman Hussain" class="w-11 h-11 rounded-full object-cover ring-2 ring-primary">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface text-balance">Aman Hussain</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Perforated Dashed Ticket Divider with Semi-Circular Cutouts -->
+          <div class="relative flex items-center" aria-hidden="true">
+            <span class="absolute -left-2.5 w-5 h-5 rounded-full bg-background border-r border-outline"></span>
+            <div class="w-full border-t border-dashed border-outline mx-gutter-md"></div>
+            <span class="absolute -right-2.5 w-5 h-5 rounded-full bg-background border-l border-outline"></span>
+          </div>
+
+          <!-- Lower Ticket Half: Key-Value Metadata + Ledger Seal -->
+          <div class="p-gutter-xl flex flex-col gap-gutter-lg">
+            <dl class="flex flex-col gap-gutter-md">
+              <div class="flex items-center justify-between gap-gutter-md">
+                <dt data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted whitespace-nowrap">Reference ID</dt>
+                <dd data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums whitespace-nowrap">CASH/488995</dd>
+              </div>
+              <div class="flex items-center justify-between gap-gutter-md">
+                <dt data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted whitespace-nowrap">Payment Mode</dt>
+                <dd data-design-text-token="body-md" class="font-body text-body-md text-on-surface whitespace-nowrap">Cash Settlement</dd>
+              </div>
+              <div class="flex items-center justify-between gap-gutter-md">
+                <dt data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted whitespace-nowrap">Group</dt>
+                <dd data-design-text-token="body-md" class="font-body text-body-md text-on-surface whitespace-nowrap">Breakfast</dd>
+              </div>
+              <div class="flex items-center justify-between gap-gutter-md">
+                <dt data-design-text-token="body-sm" class="font-body text-body-sm text-surface-muted whitespace-nowrap">Date &amp; Time</dt>
+                <dd data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tabular-nums whitespace-nowrap">07 Dec 2026 · 01:56 PM</dd>
+              </div>
+            </dl>
+
+            <div class="pt-gutter-md border-t border-outline flex items-center justify-center gap-gutter-xs">
+              <span class="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">verified</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-surface-muted uppercase tracking-wider">Verified by Hisaab Ledger</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Bottom Action Buttons -->
+      <section aria-label="Receipt Actions" class="flex flex-col gap-gutter-sm">
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="btn-gold-sheen w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-3.5 rounded-md bg-primary text-on-primary font-label transition-transform duration-state-change ease-state-change active:scale-[0.98] hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+          <span class="material-symbols-outlined text-[18px] text-on-primary" aria-hidden="true">share</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-primary">Share Receipt Image</span>
+        </button>
+
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="btn-titanium-outline w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-3.5 rounded-md bg-surface-elevated border border-outline text-on-surface font-label transition-transform duration-state-change ease-state-change active:scale-[0.98] hover:bg-surface-recessed">
+          <span class="material-symbols-outlined text-[18px] text-surface-muted" aria-hidden="true">download</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Download Receipt (PNG)</span>
+        </button>
+
+        <button data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" type="button" class="w-full inline-flex items-center justify-center py-2.5 text-surface-muted hover:text-on-surface transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Back to Group</span>
+        </button>
+      </section>
+
+    </main>
+
+  </div>
+
+
+
+</body></html>

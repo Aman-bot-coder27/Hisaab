@@ -15,9 +15,13 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -34,8 +38,17 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.data.DebtSimplifier
+import com.example.ui.theme.BrushedGoldBottomSheen
+import com.example.ui.theme.BrushedGoldOnPrimary
+import com.example.ui.theme.BrushedGoldPrimary
+import com.example.ui.theme.BrushedGoldTopSheen
 import com.example.ui.theme.HisaabColors
 import com.example.ui.theme.HisaabMonoTextStyles
+import com.example.ui.theme.ObsidianBackground
+import com.example.ui.theme.RecessedSurface
+import com.example.ui.theme.SpecularHighlight
+import com.example.ui.theme.TitaniumOutline
+import com.example.ui.theme.TitaniumSurface
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -47,29 +60,191 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 /**
- * Structured Minimal Card with 1.dp outlineVariant border, 8.dp corners, and 0.dp elevation.
+ * Brushed Dark-Titanium Card (#151820) with a 1.dp top inner specular highlight (#2C3240),
+ * subtle 1.dp outline (#242936), and optional chamfered gold corner accents.
  */
 @Composable
 fun HisaabCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = HisaabColors.surfaceContainerLowest,
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
-    cornerRadius: Dp = 8.dp,
+    containerColor: Color = TitaniumSurface,
+    borderColor: Color = TitaniumOutline,
+    cornerRadius: Dp = 16.dp,
+    showGoldCornerChamfers: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val specularColor = SpecularHighlight
+    val goldChamferColor = BrushedGoldPrimary.copy(alpha = 0.65f)
+
     Surface(
         modifier = modifier
             .clip(shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .drawWithContent {
+                drawContent()
+                val strokePx = 1.dp.toPx()
+                val insetPx = cornerRadius.toPx().coerceAtMost(size.width * 0.2f)
+                // 1.dp top inner specular highlight (#2C3240)
+                drawLine(
+                    color = specularColor,
+                    start = Offset(insetPx * 0.5f, strokePx * 0.5f),
+                    end = Offset(size.width - insetPx * 0.5f, strokePx * 0.5f),
+                    strokeWidth = strokePx
+                )
+                if (showGoldCornerChamfers) {
+                    val chamferLen = 16.dp.toPx()
+                    val cStroke = 1.5.dp.toPx()
+                    // Top-left gold corner accent
+                    drawLine(
+                        color = goldChamferColor,
+                        start = Offset(0f, cStroke * 0.5f),
+                        end = Offset(chamferLen, cStroke * 0.5f),
+                        strokeWidth = cStroke
+                    )
+                    drawLine(
+                        color = goldChamferColor,
+                        start = Offset(cStroke * 0.5f, 0f),
+                        end = Offset(cStroke * 0.5f, chamferLen),
+                        strokeWidth = cStroke
+                    )
+                    // Top-right gold corner accent
+                    drawLine(
+                        color = goldChamferColor,
+                        start = Offset(size.width - chamferLen, cStroke * 0.5f),
+                        end = Offset(size.width, cStroke * 0.5f),
+                        strokeWidth = cStroke
+                    )
+                    drawLine(
+                        color = goldChamferColor,
+                        start = Offset(size.width - cStroke * 0.5f, 0f),
+                        end = Offset(size.width - cStroke * 0.5f, chamferLen),
+                        strokeWidth = cStroke
+                    )
+                }
+            },
         shape = shape,
         color = containerColor,
         tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+        shadowElevation = 6.dp,
         border = BorderStroke(1.dp, borderColor)
     ) {
         Column(content = content)
+    }
+}
+
+/**
+ * Recessed Inner Well (#0F1218) milled into titanium cards for metric tiles and inputs.
+ */
+@Composable
+fun HisaabRecessedWell(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 12.dp,
+    borderColor: Color = TitaniumOutline,
+    containerColor: Color = RecessedSurface,
+    contentPadding: PaddingValues = PaddingValues(12.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(containerColor)
+            .border(1.dp, borderColor, shape)
+            .drawWithContent {
+                drawContent()
+                // Subtle inner top shadow
+                drawLine(
+                    color = Color.Black.copy(alpha = 0.55f),
+                    start = Offset(0f, 1.dp.toPx() * 0.5f),
+                    end = Offset(size.width, 1.dp.toPx() * 0.5f),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+            .padding(contentPadding),
+        content = content
+    )
+}
+
+/**
+ * Warm Brushed-Gold Primary Action Button (#F0B94E -> #D99B2B gradient with #1F1400 onPrimary text).
+ */
+@Composable
+fun BrushedGoldButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isPill: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+    content: @Composable RowScope.() -> Unit
+) {
+    val shape = if (isPill) RoundedCornerShape(999.dp) else RoundedCornerShape(12.dp)
+    val brush = if (enabled) {
+        Brush.verticalGradient(listOf(BrushedGoldTopSheen, BrushedGoldBottomSheen))
+    } else {
+        Brush.verticalGradient(listOf(HisaabColors.surfaceElevated, HisaabColors.surfaceElevated))
+    }
+    val textColor = if (enabled) BrushedGoldOnPrimary else HisaabColors.surfaceMuted
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(brush)
+            .border(
+                width = 1.dp,
+                color = if (enabled) Color(0x73FFF0C8) else TitaniumOutline,
+                shape = shape
+            )
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(contentPadding),
+        contentAlignment = Alignment.Center
+    ) {
+        CompositionLocalProvider(LocalContentColor provides textColor) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+fun BrushedGoldButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    height: Dp = 52.dp,
+    icon: ImageVector? = null,
+    testTag: String? = null
+) {
+    val taggedModifier = if (!testTag.isNullOrBlank()) {
+        modifier.height(height).testTag(testTag)
+    } else {
+        modifier.height(height)
+    }
+    BrushedGoldButton(
+        onClick = onClick,
+        modifier = taggedModifier,
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -93,12 +268,14 @@ fun RupeeText(
         text = formatted,
         style = style,
         color = color,
+        maxLines = 1,
+        softWrap = false,
         modifier = modifier
     )
 }
 
 /**
- * Semantic balance pill badge ("You are owed / Aapko Milna Hai / आपको मिलना है +₹1,850", etc.).
+ * Semantic balance pill badge ("Aapko Milna Hai +₹3,181", etc.) using Mint Emerald / Coral Red tokens.
  */
 @Composable
 fun SemanticBalanceBadge(
@@ -107,40 +284,48 @@ fun SemanticBalanceBadge(
     showAmount: Boolean = true
 ) {
     val strings = com.example.ui.theme.LocalHisaabStrings.current
-    val (bgColor, textColor, label) = when {
-        netAmount > 0L -> Triple(
-            HisaabColors.successContainer,
-            HisaabColors.success,
+    val (bgColor, borderColor, textColor, label) = when {
+        netAmount > 0L -> Quad(
+            HisaabColors.receivableContainer,
+            HisaabColors.receivable.copy(alpha = 0.35f),
+            HisaabColors.receivable,
             if (showAmount) "${strings.youAreOwedLabel} · ${DebtSimplifier.formatSignedRupees(netAmount)}" else strings.youAreOwedLabel
         )
-        netAmount < 0L -> Triple(
-            HisaabColors.errorContainer,
-            HisaabColors.error,
+        netAmount < 0L -> Quad(
+            HisaabColors.payableContainer,
+            HisaabColors.payable.copy(alpha = 0.35f),
+            HisaabColors.payable,
             if (showAmount) "${strings.youOweLabel} · ${DebtSimplifier.formatSignedRupees(netAmount)}" else strings.youOweLabel
         )
-        else -> Triple(
-            HisaabColors.surfaceContainerHigh,
-            MaterialTheme.colorScheme.onSurfaceVariant,
+        else -> Quad(
+            HisaabColors.surfaceRecessed,
+            TitaniumOutline,
+            HisaabColors.surfaceMuted,
             if (showAmount) "${strings.settledLabel} · ₹0" else strings.settledLabel
         )
     }
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(999.dp))
             .background(bgColor)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .border(1.dp, borderColor, RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = textColor
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = textColor,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
 
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
 /**
- * Circular initials avatar with distinct Sunlit Terracotta / Coastal Teal palette accents.
+ * Circular or rounded initials avatar with Tactile Obsidian & Brushed Gold ring accents.
  */
 @Composable
 fun MemberAvatar(
@@ -148,35 +333,45 @@ fun MemberAvatar(
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
     isPlaceholder: Boolean = false,
-    accentIndex: Int = 0
+    accentIndex: Int = 0,
+    hasGoldRing: Boolean = false,
+    cornerRadius: Dp = 999.dp,
+    fontSizeSp: Int? = null
 ) {
+    val shape = if (cornerRadius >= 100.dp) CircleShape else RoundedCornerShape(cornerRadius)
     val bgColors = listOf(
-        MaterialTheme.colorScheme.primaryContainer,
-        MaterialTheme.colorScheme.secondaryContainer,
-        HisaabColors.warningContainer,
-        HisaabColors.surfaceContainerHigh
+        HisaabColors.primaryContainer,
+        HisaabColors.surfaceElevated,
+        HisaabColors.receivableContainer,
+        HisaabColors.surfaceRecessed
     )
     val fgColors = listOf(
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.secondary,
-        HisaabColors.warning,
-        MaterialTheme.colorScheme.onSurfaceVariant
+        HisaabColors.primary,
+        MaterialTheme.colorScheme.onSurface,
+        HisaabColors.receivable,
+        HisaabColors.surfaceMuted
     )
     val idx = if (isPlaceholder) 3 else (kotlin.math.abs(initials.hashCode() + accentIndex) % 3)
+    val ringColor = when {
+        hasGoldRing || idx == 0 -> BrushedGoldPrimary
+        isPlaceholder -> TitaniumOutline
+        else -> SpecularHighlight
+    }
+    val ringWidth = if (hasGoldRing || idx == 0) 1.5.dp else 1.dp
 
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(shape)
             .background(bgColors[idx])
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+            .border(ringWidth, ringColor, shape),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = initials.take(2).uppercase(),
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.Bold,
-                fontSize = (size.value * 0.36f).sp
+                fontSize = fontSizeSp?.sp ?: (size.value * 0.36f).sp
             ),
             color = fgColors[idx]
         )
@@ -194,6 +389,7 @@ fun groupIconForName(iconName: String): ImageVector {
         "celebration" -> Icons.Default.Celebration
         "directions_car" -> Icons.Default.DirectionsCar
         "landscape" -> Icons.Default.Landscape
+        "work" -> Icons.Default.Work
         else -> Icons.Default.Groups
     }
 }
@@ -204,7 +400,7 @@ fun groupIconForName(iconName: String): ImageVector {
 fun categoryIconForName(category: String): ImageVector {
     return when (category) {
         "Food" -> Icons.Default.Restaurant
-        "Travel" -> Icons.Default.TwoWheeler
+        "Travel" -> Icons.Default.DirectionsCar
         "Stay" -> Icons.Default.Hotel
         "Shopping" -> Icons.Default.ShoppingBag
         else -> Icons.Default.ReceiptLong
@@ -212,7 +408,7 @@ fun categoryIconForName(category: String): ImageVector {
 }
 
 /**
- * Standard top app bar with back button, title, optional subtitle, and trailing actions.
+ * Contextual top app bar with square brushed-titanium back button, title, optional subtitle, and trailing actions.
  */
 @Composable
 fun HisaabTopBar(
@@ -224,45 +420,48 @@ fun HisaabTopBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(ObsidianBackground)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onBackClick != null) {
-                IconButton(
-                    onClick = onBackClick,
+                Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .testTag("back_button")
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(TitaniumSurface)
+                        .border(1.dp, TitaniumOutline, RoundedCornerShape(10.dp))
+                        .clickable(onClick = onBackClick)
+                        .testTag("back_button"),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(4.dp))
-            } else {
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(12.dp))
             }
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HisaabColors.surfaceMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -271,15 +470,52 @@ fun HisaabTopBar(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 content = trailingContent
             )
         }
-        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
 /**
- * 3-tab bottom navigation bar (Groups, Activity, Profile) with zero drop shadow & 1.dp top border.
+ * Square 40.dp brushed-titanium icon button used in top bars.
+ */
+@Composable
+fun TitaniumIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    iconTint: Color = tint,
+    testTag: String? = null
+) {
+    val taggedModifier = if (!testTag.isNullOrBlank()) {
+        modifier.testTag(testTag)
+    } else {
+        modifier
+    }
+    Box(
+        modifier = taggedModifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(TitaniumSurface)
+            .border(1.dp, TitaniumOutline, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = iconTint,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+/**
+ * 4-tab frosted dark obsidian bottom navigation bar (Home, Groups, Activity, Profile)
+ * with 1.dp #242936 top border and brushed-gold active indicator.
  */
 @Composable
 fun HisaabBottomNavBar(
@@ -290,42 +526,52 @@ fun HisaabBottomNavBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(HisaabColors.surfaceContainerLowest)
+            .background(ObsidianBackground.copy(alpha = 0.94f))
             .navigationBarsPadding()
     ) {
-        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(thickness = 1.dp, color = TitaniumOutline)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp),
+                .height(64.dp)
+                .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             BottomNavItem(
-                label = strings.groupsTab,
+                label = strings.tr("Home", "Home", "होम"),
                 selected = selectedTab == 0,
-                selectedIcon = Icons.Filled.Groups,
-                unselectedIcon = Icons.Outlined.Groups,
-                testTag = "nav_tab_groups",
+                selectedIcon = Icons.Filled.Home,
+                unselectedIcon = Icons.Outlined.Home,
+                testTag = "nav_tab_home",
                 onClick = { onSelectTab(0) },
                 modifier = Modifier.weight(1f)
             )
             BottomNavItem(
-                label = strings.activityTab,
+                label = strings.groupsTab,
                 selected = selectedTab == 1,
-                selectedIcon = Icons.Filled.History,
-                unselectedIcon = Icons.Outlined.History,
-                testTag = "nav_tab_activity",
+                selectedIcon = Icons.Filled.Groups,
+                unselectedIcon = Icons.Outlined.Groups,
+                testTag = "nav_tab_groups",
                 onClick = { onSelectTab(1) },
                 modifier = Modifier.weight(1f)
             )
             BottomNavItem(
-                label = strings.profileTab,
+                label = strings.activityTab,
                 selected = selectedTab == 2,
+                selectedIcon = Icons.Filled.ReceiptLong,
+                unselectedIcon = Icons.Outlined.ReceiptLong,
+                testTag = "nav_tab_activity",
+                onClick = { onSelectTab(2) },
+                modifier = Modifier.weight(1f)
+            )
+            BottomNavItem(
+                label = strings.profileTab,
+                selected = selectedTab == 3,
                 selectedIcon = Icons.Filled.Person,
                 unselectedIcon = Icons.Outlined.Person,
                 testTag = "nav_tab_profile",
-                onClick = { onSelectTab(2) },
+                onClick = { onSelectTab(3) },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -343,9 +589,9 @@ private fun BottomNavItem(
     modifier: Modifier = Modifier
 ) {
     val contentColor = if (selected) {
-        MaterialTheme.colorScheme.primary
+        BrushedGoldPrimary
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        HisaabColors.surfaceMuted
     }
 
     Column(
@@ -356,30 +602,20 @@ private fun BottomNavItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(
-                    if (selected) MaterialTheme.colorScheme.primaryContainer
-                    else Color.Transparent
-                )
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = if (selected) selectedIcon else unselectedIcon,
-                contentDescription = label,
-                tint = contentColor,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(2.dp))
+        Icon(
+            imageVector = if (selected) selectedIcon else unselectedIcon,
+            contentDescription = label,
+            tint = contentColor,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
             ),
-            color = contentColor
+            color = contentColor,
+            maxLines = 1
         )
     }
 }
