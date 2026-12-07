@@ -14,12 +14,20 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Fixed Debug Keystore & Web Client ID
+      - name: Auto-Inject Keystore & Google Services from Secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_B64: ${{ secrets.GOOGLE_SERVICES_BASE64 }}
         run: |
-          if [ ! -f app/debug.keystore ]; then
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/debug.keystore
+          elif [ ! -f app/debug.keystore ]; then
             keytool -genkeypair -v -keystore app/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
           cp app/debug.keystore debug.keystore
+          if [ -n "$GOOGLE_SERVICES_B64" ]; then
+            echo "$GOOGLE_SERVICES_B64" | base64 -d > app/google-services.json
+          fi
           keytool -list -v -keystore app/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:"
           python3 -c '
           import json, os
